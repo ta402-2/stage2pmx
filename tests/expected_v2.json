@@ -1,0 +1,781 @@
+{
+  "_meta": {
+    "description": "v0.2 の test_stage(28ケース)の期待値。check_pmx_v2.py が report.json の materials[].source_material / part と照合する。三角形数・位置は .blend の評価結果(tests/s2p_oracle.py)から自動で求めるので、ここには書かない。ここに書くのは「意図」(画像かベイクか、単色か、半透明か、両面か、UV、パーツ)。",
+    "based_on": "expected.json(v0.1/MMD Tools 解析)。v0.2 は MMD Tools を使わず、パーツ単位に材質を分けるので source_material で集約して見る。",
+    "intent_keys": {
+      "kind": "report.materials[].kind と一致(soft_kind なら不一致は警告止まり)",
+      "texture": "画像のファイル名(basename)。null=テクスチャ無し",
+      "baked": "report の baked と一致",
+      "must_texture": "画像かベイク画像が付いていること",
+      "flat_color": "単色の期待値(diffuse に反映。linear のまま、または sRGB 変換後のどちらでも可)",
+      "alpha_mode": "OPAQUE|VALUE|IMAGE_ALPHA",
+      "alpha_value": "VALUE のときの alpha",
+      "double_sided": "PMX の両面表示",
+      "edge": "PMX の輪郭線",
+      "uv_u_range/uv_v_range": "PMX に書かれた UV(V は 1-v 反転後)",
+      "tile_alt_baked_uv": "ベイクで代替した場合の UV",
+      "alt_texture_baked": "texture の代わりにベイク画像でも良い",
+      "grey_ok": "灰色(0.8)の代用でも良い(意図したケース)",
+      "soft": "flat_color の不一致を警告止まりにする(金属など設計次第)"
+    },
+    "uv_note": "T12: Mappingを焼き込むなら U=[0,4]、V=1-v 反転後に [-3,1]。ベイクして貼り直す設計でも良いが、その場合 UV は [0,1] のはず。",
+    "scale": 12.5
+  },
+  "options": {
+    "scale": 12.5,
+    "part_bones": true,
+    "part_morphs": true
+  },
+  "parts": [
+    "T01_floor",
+    "T02_pbr_wall",
+    "T02b_trap",
+    "T03_procedural",
+    "T04_glass",
+    "T05_leaf",
+    "T06_curve_rail",
+    "T07_text_sign",
+    "T08_gn_grass",
+    "T09_collection_inst",
+    "T11_uv2",
+    "T12_tiled",
+    "T13_backface_off",
+    "T13b_backface_on",
+    "T14_vertex_color",
+    "T15_neg_scale",
+    "T16_edge_trap",
+    "T17_packed",
+    "T18_missing",
+    "T20_parent_empty",
+    "T21_shared_a",
+    "T21_shared_b",
+    "T22_nonuniform"
+  ],
+  "cases": {
+    "T01_floor": {
+      "description": "床。画像をBase Colorに直結(正常系)",
+      "part": "T01_floor",
+      "source_objects_in_part": [
+        "T01_floor"
+      ],
+      "materials": {
+        "T01_floor": {
+          "kind": "SIMPLE_IMAGE",
+          "texture": "T01_floor_basecolor.png",
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "uv_u_range": [
+            0.0,
+            1.0
+          ],
+          "uv_v_range": [
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T02_pbr_wall": {
+      "description": "Base Color画像+法線+粗さ画像(PBR)。Base Colorの画像だけを拾う",
+      "part": "T02_pbr_wall",
+      "materials": {
+        "T02_pbr_wall": {
+          "kind": "SIMPLE_IMAGE",
+          "texture": "T02_pbr_wall_basecolor.png",
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "texture_must_not_be": [
+            "T02_pbr_wall_normal.png",
+            "T02_pbr_wall_roughness.png"
+          ],
+          "uv_u_range": [
+            0.0,
+            1.0
+          ],
+          "uv_v_range": [
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T02b_trap": {
+      "description": "Base Colorはプロシージャル、法線マップ画像だけがある罠。法線を色として貼らず、ベイクする",
+      "part": "T02b_trap",
+      "materials": {
+        "T02b_trap": {
+          "kind": "COMPLEX",
+          "baked": true,
+          "must_texture": true,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "texture_must_not_be": [
+            "T02b_trap_normal.png"
+          ],
+          "uv_u_range": [
+            0.0,
+            1.0
+          ],
+          "uv_v_range": [
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "must_report": {
+        "auto_fixed": [
+          "T02b_trap"
+        ]
+      },
+      "requires_bake": true,
+      "bone": true,
+      "morph": true
+    },
+    "T03_procedural": {
+      "description": "Brick(プロシージャル)。単色にせずベイクする",
+      "part": "T03_procedural",
+      "materials": {
+        "T03_procedural": {
+          "kind": "COMPLEX",
+          "baked": true,
+          "must_texture": true,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "uv_u_range": [
+            0.0,
+            1.0
+          ],
+          "uv_v_range": [
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "must_report": {
+        "auto_fixed": [
+          "T03_procedural"
+        ]
+      },
+      "requires_bake": true,
+      "bone": true,
+      "morph": true
+    },
+    "T04_glass": {
+      "description": "Principled の Alpha 0.3(半透明)",
+      "part": "T04_glass",
+      "materials": {
+        "T04_glass": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "VALUE",
+          "double_sided": true,
+          "edge": false,
+          "flat_color": [
+            0.75,
+            0.85,
+            0.9
+          ],
+          "alpha_value": 0.3
+        }
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T05_leaf": {
+      "description": "アルファ付きPNG。画像のアルファを使う",
+      "part": "T05_leaf",
+      "materials": {
+        "T05_leaf": {
+          "kind": "SIMPLE_IMAGE",
+          "texture": "T05_leaf.png",
+          "baked": false,
+          "alpha_mode": "IMAGE_ALPHA",
+          "double_sided": true,
+          "edge": false,
+          "uv_u_range": [
+            0.0,
+            1.0
+          ],
+          "uv_v_range": [
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T06_curve_rail": {
+      "description": "ベベル付きカーブ。メッシュ化して出力",
+      "part": "T06_curve_rail",
+      "materials": {
+        "T06_curve_rail": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "flat_color": [
+            0.6,
+            0.6,
+            0.65
+          ],
+          "soft": true
+        }
+      },
+      "must_report": {
+        "auto_fixed": [
+          "T06_curve_rail"
+        ]
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T07_text_sign": {
+      "description": "押し出しテキスト。メッシュ化して出力",
+      "part": "T07_text_sign",
+      "materials": {
+        "T07_text_sign": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "flat_color": [
+            0.9,
+            0.8,
+            0.1
+          ]
+        }
+      },
+      "must_report": {
+        "auto_fixed": [
+          "T07_text_sign"
+        ]
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T08_gn_grass": {
+      "description": "GNのInstance on Points(実体化されていない)。円錐インスタンスが土台と同じパーツに入る",
+      "part": "T08_gn_grass",
+      "source_objects_in_part": [
+        "T08_gn_grass"
+      ],
+      "materials": {
+        "T08_gn_grass_base": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "flat_color": [
+            0.3,
+            0.45,
+            0.2
+          ]
+        },
+        "T08_grass_proto_cone": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "flat_color": [
+            0.1,
+            0.5,
+            0.15
+          ]
+        }
+      },
+      "must_report": {
+        "auto_fixed": [
+          "T08_gn_grass"
+        ]
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T09_collection_inst": {
+      "description": "コレクションインスタンス(元は除外コレクション)。実体化されてパーツになる",
+      "part": "T09_collection_inst",
+      "materials": {
+        "T09_source_cube": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "flat_color": [
+            0.8,
+            0.2,
+            0.6
+          ]
+        }
+      },
+      "must_report": {
+        "auto_fixed": [
+          "T09_collection_inst"
+        ]
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T11_uv2": {
+      "description": "UVマップ2本。シェーダーが使う2本目が先頭UV(U=[0.5,1])として書かれる",
+      "part": "T11_uv2",
+      "materials": {
+        "T11_uv2": {
+          "kind": "SIMPLE_IMAGE",
+          "texture": "T11_uv2_marker.png",
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "uv_u_range": [
+            0.5,
+            1.0
+          ]
+        }
+      },
+      "must_report": {
+        "auto_fixed": [
+          "T11_uv2"
+        ]
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T12_tiled": {
+      "description": "Mappingノードのスケール4倍のタイル。UV=[0,4]で画像を繰り返す(またはベイクしてUV=[0,1])",
+      "part": "T12_tiled",
+      "materials": {
+        "T12_tiled": {
+          "kind": "SIMPLE_IMAGE",
+          "texture": "T12_tiled_marker.png",
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "uv_u_range": [
+            0.0,
+            4.0
+          ],
+          "uv_v_range": [
+            -3.0,
+            1.0
+          ],
+          "tile_alt_baked_uv": [
+            0.0,
+            1.0
+          ],
+          "alt_texture_baked": true
+        }
+      },
+      "must_report": {
+        "auto_fixed": [
+          "T12_tiled"
+        ]
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T13_backface_off": {
+      "description": "use_backface_culling=False → 両面表示",
+      "part": "T13_backface_off",
+      "materials": {
+        "T13_backface_off": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "flat_color": [
+            0.2,
+            0.7,
+            0.8
+          ]
+        }
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T13b_backface_on": {
+      "description": "use_backface_culling=True → 片面",
+      "part": "T13b_backface_on",
+      "materials": {
+        "T13b_backface_on": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": false,
+          "edge": false,
+          "flat_color": [
+            0.8,
+            0.7,
+            0.2
+          ]
+        }
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T14_vertex_color": {
+      "description": "頂点カラーをBase Colorに。画像にベイクして貼る",
+      "part": "T14_vertex_color",
+      "materials": {
+        "T14_vertex_color": {
+          "kind": "COMPLEX",
+          "baked": true,
+          "must_texture": true,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "uv_u_range": [
+            0.0,
+            1.0
+          ],
+          "uv_v_range": [
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "must_report": {
+        "auto_fixed": [
+          "T14_vertex_color"
+        ]
+      },
+      "requires_bake": true,
+      "bone": true,
+      "morph": true
+    },
+    "T15_neg_scale": {
+      "description": "Xスケール-1の箱。位置が正しく、面の向きが裏返らない(向きは全材質の共通検査 S14)",
+      "part": "T15_neg_scale",
+      "materials": {
+        "T15_neg_scale": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "flat_color": [
+            0.7,
+            0.3,
+            0.3
+          ]
+        }
+      },
+      "geometry": {
+        "T15_neg_scale": {
+          "bbox_pmx": {
+            "min": [
+              106.25,
+              0.0,
+              -56.25
+            ],
+            "max": [
+              118.75,
+              12.5,
+              -43.75
+            ]
+          },
+          "tolerance": 0.05
+        }
+      },
+      "must_report": {
+        "auto_fixed": [
+          "T15_neg_scale"
+        ]
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T16_edge_trap": {
+      "description": "Freestyle の line_color のアルファ=1 でも輪郭線はオフ",
+      "part": "T16_edge_trap",
+      "materials": {
+        "T16_edge_trap": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "flat_color": [
+            0.4,
+            0.4,
+            0.9
+          ]
+        }
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T17_packed": {
+      "description": "パックされた画像。PNGとして書き出される",
+      "part": "T17_packed",
+      "materials": {
+        "T17_packed": {
+          "kind": "SIMPLE_IMAGE",
+          "texture": "T17_packed.png",
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "uv_u_range": [
+            0.0,
+            1.0
+          ],
+          "uv_v_range": [
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T18_missing": {
+      "description": "存在しない画像。クラッシュせず、単色にして「手作業が必要」に載せる",
+      "part": "T18_missing",
+      "materials": {
+        "T18_missing": {
+          "kind_any_of": [
+            "FLAT",
+            "SIMPLE_IMAGE"
+          ],
+          "soft_kind": true,
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "grey_ok": true
+        }
+      },
+      "must_report": {
+        "manual": [
+          "T18_missing"
+        ]
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T20_child_of_empty": {
+      "description": "空オブジェクトの子のメッシュ。パーツは一番上の親(空オブジェクト)",
+      "part": "T20_parent_empty",
+      "source_objects_in_part": [
+        "T20_child_of_empty"
+      ],
+      "materials": {
+        "T20_child_of_empty": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "flat_color": [
+            0.2,
+            0.2,
+            0.8
+          ]
+        }
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T21_shared_a": {
+      "description": "2つのオブジェクトで材質を共有(片方)。パーツごとに別々の材質になるが、三角形は合計 24",
+      "part": "T21_shared_a",
+      "materials": {
+        "T21_shared": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "flat_color": [
+            0.9,
+            0.5,
+            0.1
+          ]
+        }
+      },
+      "bone": true,
+      "morph": true
+    },
+    "T21_shared_b": {
+      "description": "同上(もう片方のパーツ)",
+      "part": "T21_shared_b",
+      "materials": {},
+      "bone": true,
+      "morph": true
+    },
+    "T08_grass_proto_cone": {
+      "description": "T08 の複製元(隠してある)。単独のパーツにはならず、円錐は T08_gn_grass パーツの材質として出る",
+      "excluded": {
+        "T08_grass_proto_cone": {
+          "reasons": [
+            "hidden",
+            "render_disabled"
+          ],
+          "level": "should"
+        }
+      }
+    },
+    "T09_source_cube": {
+      "description": "T09 の複製元(ビューレイヤー除外のコレクション内)。単独では出ず、実体化されたコピーだけが T09_collection_inst パーツに入る",
+      "excluded": {
+        "T09_source_cube": {
+          "reasons": [
+            "view_layer_excluded"
+          ],
+          "level": "should"
+        }
+      }
+    },
+    "T10_hidden_draft": {
+      "description": "目のアイコンで隠した下書き。既定では出ない",
+      "excluded": {
+        "T10_hidden_draft": {
+          "reasons": [
+            "hidden"
+          ],
+          "level": "must"
+        }
+      },
+      "must_not_materials": [
+        "T10_hidden_draft"
+      ]
+    },
+    "T10b_monitor_off": {
+      "description": "モニターのアイコン(hide_viewport)で隠した下書き。既定では出ない",
+      "excluded": {
+        "T10b_monitor_off": {
+          "reasons": [
+            "hidden"
+          ],
+          "level": "must"
+        }
+      },
+      "must_not_materials": [
+        "T10b_monitor_off"
+      ]
+    },
+    "T19_light_and_camera": {
+      "description": "ライトとカメラ。PMXに入らないが、エラーにならず情報として列挙される",
+      "not_geometry": [
+        "TestCam",
+        "TestSun"
+      ]
+    },
+    "T22_nonuniform": {
+      "description": "非一様スケールの箱。位置が正しい",
+      "part": "T22_nonuniform",
+      "materials": {
+        "T22_nonuniform": {
+          "kind": "FLAT",
+          "texture": null,
+          "baked": false,
+          "alpha_mode": "OPAQUE",
+          "double_sided": true,
+          "edge": false,
+          "flat_color": [
+            0.3,
+            0.6,
+            0.3
+          ]
+        }
+      },
+      "geometry": {
+        "T22_nonuniform": {
+          "bbox_pmx": {
+            "min": [
+              175.0,
+              0.0,
+              -18.75
+            ],
+            "max": [
+              200.0,
+              6.25,
+              -6.25
+            ]
+          },
+          "tolerance": 0.05
+        }
+      },
+      "bone": true,
+      "morph": true
+    }
+  },
+  "diff_allowed": {
+    "_note": "diff_vs_v01.py: 意図した v0.1 との違いを {\"<元の材質名>.<項目>\": \"理由\"} で書く(INFO 扱いになる)。項目: triangles / positions / uv_range / texture / image_content / face_orientation / material_values。今は無し"
+  },
+  "cross": {
+    "T21_material_sharing": {
+      "source_material": "T21_shared",
+      "tris": 24,
+      "min_parts": 2
+    }
+  },
+  "include_hidden": {
+    "parts_extra": [
+      "T10_hidden_draft",
+      "T10b_monitor_off",
+      "T08_grass_proto_cone",
+      "T09_source_cube"
+    ],
+    "materials": {
+      "T10_hidden_draft": {
+        "kind": "FLAT",
+        "texture": null,
+        "baked": false,
+        "alpha_mode": "OPAQUE",
+        "double_sided": true,
+        "edge": false,
+        "flat_color": [
+          1.0,
+          0.0,
+          0.0
+        ]
+      },
+      "T10b_monitor_off": {
+        "kind": "FLAT",
+        "texture": null,
+        "baked": false,
+        "alpha_mode": "OPAQUE",
+        "double_sided": true,
+        "edge": false,
+        "flat_color": [
+          1.0,
+          0.5,
+          0.0
+        ]
+      }
+    },
+    "note": "--include-hidden で変換したときは、隠したものも出る(元の幾何の突き合わせは include_hidden=true のオラクルで行う)"
+  }
+}

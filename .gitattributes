@@ -1,0 +1,20 @@
+# 改行の扱い(Windows で clone しても、.bat の改行などが壊れないようにする)
+* text=auto
+
+# Windows のバッチファイルと、その説明書(メモ帳で読む)は CRLF
+*.bat text eol=crlf
+ドラッグ＆ドロップ版/*.txt text eol=crlf
+
+# Mac / シェルスクリプト・Python・Markdown などは LF
+*.command text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+
+# 中身をいじってはいけないもの
+*.png binary
+*.blend binary
+*.pmx binary
+*.zip binary

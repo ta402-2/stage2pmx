@@ -1,0 +1,524 @@
+{
+  "_meta": {
+    "description": "test_stage.blend の各ケースについて、(A) MMD Toolsをそのまま使った場合(mmdtools_baseline)と (B) stage2pmxが達成すべき理想(stage2pmx_target) の機械判定可能な期待値。根拠はすべて mmd_tools v4.5.14 のソースコード解析(行番号は blender_mmd_tools/mmd_tools 基準)。",
+    "scale": 12.5,
+    "axis_convention": "pmx.x = world.x*scale, pmx.y = world.z*scale, pmx.z = world.y*scale (core/pmx/exporter.py 'pmx_matrix[1],pmx_matrix[2]=pmx_matrix[2],pmx_matrix[1]')",
+    "baseline_pipeline": "create_mmd_model_root_object -> 全メッシュ選択 -> mmd_tools.attach_meshes -> mmd_tools.export_pmx (すべて既定値。convert_to_mmd_material は一度も呼ばない)",
+    "baseline_material_uniform_fact": {
+      "note": "baselineは材質変換(convert_to_mmd_material)を一度も呼ばないため、エクスポートされた材質は *何を作っても* 全て下記の既定値に固定される。これが『#2 テクスチャが消えて灰色』『#4 全体がテカテカ・透けない』『#9 裏から見ると消える』『#11 輪郭線』の根本原因。",
+      "texture": null,
+      "alpha": 1.0,
+      "is_double_sided": false,
+      "enabled_toon_edge": false,
+      "diffuse_color": [0.8, 0.8, 0.8],
+      "source": "properties/material.py MMDMaterial の既定値 / core/pmx/exporter.py:358-370 (mmd_materialをそのままPMXに書くだけ)"
+    },
+    "stage2pmx_target_fields": "texture: ファイル名 | \"baked\"(プロシージャル等を画像化する想定) | null。texture_must_not_be: 既知の誤爆(罠)を再現していないかの否定チェック用。"
+  },
+
+  "cases": {
+
+    "T01_floor": {
+      "object": "T01_floor",
+      "material": "T01_floor",
+      "description": "床。画像をBase Colorに直結(正常系)",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視・アーマチュア直下の子になるため拾われる",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": "T01_floor_basecolor.png", "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "note": "Base Colorへ直結なのでそのままコピーできるはず。use_backface_cullingは既定False→両面"
+      }
+    },
+
+    "T02_pbr_wall": {
+      "object": "T02_pbr_wall",
+      "material": "T02_pbr_wall",
+      "description": "Base Color画像+法線マップ画像+粗さ画像(PBR構成)",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": "T02_pbr_wall_basecolor.png", "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "texture_must_not_be": ["T02_pbr_wall_normal.png", "T02_pbr_wall_roughness.png"],
+        "note": "Base Color直結の画像を正しく拾い、法線/粗さ画像を誤って拾わないこと。法線/粗さ自体はPMXに項目が無いので破棄してよい(質感はベイクでしか近づけられない=🧱の限界)"
+      }
+    },
+
+    "T02b_trap": {
+      "object": "T02b_trap",
+      "material": "T02b_trap",
+      "description": "Base ColorはプロシージャルNoise、法線マップ画像だけがある(MMD Toolsの convert_to_mmd_material は出力ノードからの深さ優先探索で最初に見つかった画像を拾うため、Base Colorがリンク無し画像の場合でもNormal入力側のTEX_IMAGEを拾ってしまう=罠)。core/material.py:461-512 で実際に再現確認した経路: Base Color(Noise,リンク無し画像)->Normal(NormalMap<-TEX_IMAGE)の順でDFSし、法線マップ画像を採用してしまう。",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false },
+        "note": "baseline自体はconvert_to_mmd_materialを呼ばないので罠は発火しない(texture=null)。罠が発火するのは『Convert to MMD Model』やstage2pmxが素朴にそのロジックを真似た場合"
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": "baked", "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "texture_must_not_be": ["T02b_trap_normal.png"],
+        "note": "最重要の回帰テスト: stage2pmxはBase Color入力から辿れる範囲だけを見て画像を拾うこと。Normal入力側の画像を誤ってBase Colorとして採用してはいけない。Base Colorはプロシージャルなのでベイクが必要"
+      }
+    },
+
+    "T03_procedural": {
+      "object": "T03_procedural",
+      "material": "T03_procedural",
+      "description": "Brick(プロシージャル)をBase Colorに。画像が無いのでMMD Toolsの素朴な変換だと灰色(0.8)になる",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": "baked", "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "note": "プロシージャル模様は画像の実体が無いため、ベイクしない限り単色になるのはPMXの限界(🧱)。最低限『単色(0.8灰)に落ちて気づかれない』を防ぎ、レポートで警告すること"
+      }
+    },
+
+    "T04_glass": {
+      "object": "T04_glass",
+      "material": "T04_glass",
+      "description": "Principled の Alpha 0.3。Material.diffuse_color(ビューポート表示用の別プロパティ)は既定の1.0のままなので、そこだけ読むと透過が失われる罠もある",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": null, "alpha_lt_1": true, "alpha_approx": 0.3, "is_double_sided": true, "enabled_toon_edge": false },
+        "note": "AlphaはPrincipled BSDFノードのAlpha入力(default_value)を直接読む必要がある。Material.diffuse_color[3](ビューポート用の別プロパティ、既定1.0)を読むだけでは常に不透明判定になってしまう"
+      }
+    },
+
+    "T05_leaf": {
+      "object": "T05_leaf",
+      "material": "T05_leaf",
+      "description": "アルファ付きPNGのAlphaをPrincipledのAlphaに接続",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": "T05_leaf.png", "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "note": "画像自体にアルファチャンネルがあるので材質の一律Alphaは1.0のままでよい(コピーしたPNGのアルファでMMD側が抜く)。重要なのはBase Colorの画像を正しく拾うことと両面表示にすること"
+      }
+    },
+
+    "T06_curve_rail": {
+      "object": "T06_curve_rail",
+      "material": "T06_curve_rail",
+      "description": "ベベル付きカーブの手すり(type=CURVE)",
+      "mmdtools_baseline": {
+        "attached": false,
+        "exported": false,
+        "reason": "FnModel.is_mesh_object は obj.type=='MESH' を要求するため、CURVEはattach_meshesの時点で拾われない(core/model.py:231-232)"
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "note": "『オブジェクト>変換>メッシュ』相当(object.convert(target='MESH'))を自動実行してからアーマチュア配下に入れることで解決できる見込み"
+      }
+    },
+
+    "T07_text_sign": {
+      "object": "T07_text_sign",
+      "material": "T07_text_sign",
+      "description": "押し出したテキストの看板(type=FONT)",
+      "mmdtools_baseline": {
+        "attached": false,
+        "exported": false,
+        "reason": "type=='MESH'ではないため拾われない(T06と同じ理由)"
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "note": "object.convert(target='MESH')でメッシュ化してから処理すれば解決できる見込み"
+      }
+    },
+
+    "T08_gn_grass": {
+      "object": "T08_gn_grass",
+      "material": "T08_gn_grass_base",
+      "description": "GNのInstance on Points(Realizeなし)で小さな円錐を並べる。土台の板(1枚, 四角1個)だけが自身のメッシュで、円錐はインスタンス",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "土台オブジェクト自体はMESHなので拾われるが、to_mesh()はGNのインスタンスを実体化しないため円錐は一切含まれない(core/pmx/exporter.py:1081-1105)",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false },
+        "geometry": { "vertex_count": 4, "triangle_count": 2, "note": "土台の板1枚分(四角형=2三角形)のみ。円錐は含まれない" }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "geometry": { "vertex_count": 4, "triangle_count": 2, "note": "土台の板自体の頂点数はベイク/実体化しても変わらない(2三角形=4頂点)。Realize Instancesで増える円錐側の頂点は、円錐が自分の材質'T08_grass_proto_cone'を保ったままRealizeされるため、PMX上では別材質(T08_grass_proto_cone)のスライスとして現れる。実体化が効いたことの検証はT08_grass_proto_coneケース側で行う(2026-10-02訂正: 当初ここに書いていた『min_vertex_count>=40』は、実体化後の円錐が土台と同じ材質に統合される前提の誤りだった。実機検証でdistinct_vertex_count=4のまま、円錐7440頂点相当はT08_grass_proto_cone材質側に現れることを確認した)" },
+        "note": "GNツリー末尾にRealize Instancesノードを自動挿入する、またはmesh化してから書き出すアプローチを想定"
+      }
+    },
+
+    "T08_grass_proto_cone": {
+      "object": "T08_grass_proto_cone",
+      "material": "T08_grass_proto_cone",
+      "description": "T08用の元オブジェクト(非表示・GNのInstance元として参照されるだけ)",
+      "mmdtools_baseline": {
+        "attached": false,
+        "exported": false,
+        "reason": "hide_viewport=True かつ 目のアイコンも隠しているため context.visible_objects に入らず、そもそもattach_meshesの対象にならない"
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "geometry": { "min_vertex_count": 300, "note": "2026-10-02訂正: 当初ここは『exported: false』(単独オブジェクトとして出てはいけない)としていたが、これは誤りだった。Blenderの『Realize Instances』(およびbpy.ops.object.convert)は、実体化した各インスタンスが参照元オブジェクト自身のマテリアルを保ったまま実メッシュ化する仕様であり、T08_gn_grassのGNツリーが実体化されると、円錐インスタンス群はベースの板とは別に、円錐自身のマテリアル名'T08_grass_proto_cone'を持つPMX材質スライスとして現れるのが正しい(= 道具が意図通り動いている証拠)。実機検証(Blender 5.2.2)でこの材質スライスのdistinct_vertex_count=5120(約40個のインスタイル×円錐1個あたり約128頂点)を確認した。min_vertex_count=300は『実体化がまったく効かずT08_grass_proto_coneオブジェクト単体(円錐1個=約128頂点)だけが紛れ込んだ』誤り方と『40個前後が正しく実体化された』場合(数千頂点)を切り分けられるよう、単体円錐の頂点数よりかなり大きい値を安全マージンとして選んだ" },
+        "note": "これはGNの実体化で円錐マテリアルがPMXに正しく反映されていることを示す(円錐が複数実体化されていること自体は頂点数で検証する。単独オブジェクトとして二重に親子付けされていないかはcross_case側のparts一覧で目視確認)"
+      }
+    },
+
+    "T09_collection_inst": {
+      "object": "T09_collection_inst",
+      "material": null,
+      "description": "コレクションインスタンス(Empty)。元コレクションはビューレイヤーから除外",
+      "mmdtools_baseline": {
+        "attached": false,
+        "exported": false,
+        "reason": "インスタンスのEmpty自体がtype=='EMPTY'でis_mesh_object=Falseのため、そもそも一度もメッシュとして拾われない。中身(T09_source_cube)も除外コレクション内なのでcontext.visible_objectsに入らない"
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "note": "コレクションインスタンスを実体化(Object > Apply > Make Instances Real 相当)してからアーマチュア配下に入れることで解決できる見込み"
+      }
+    },
+
+    "T09_source_cube": {
+      "object": "T09_source_cube",
+      "material": "T09_source_cube",
+      "description": "T09のインスタンス元。ビューレイヤー除外コレクション内にあり単独では存在しないはず",
+      "mmdtools_baseline": {
+        "attached": false,
+        "exported": false,
+        "reason": "所属コレクションがビューレイヤーから除外(exclude=True)されているため context.visible_objects にも view_layer.objects にも入らない"
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "geometry": { "vertex_count": 24, "triangle_count": 12, "note": "2026-10-02訂正: 当初ここは『exported: false』(材質名が一切出てはいけない)としていたが誤り。duplicates_make_realで作られる実体化コピーはBlenderの仕様上オブジェクト名は自動的に'T09_source_cube.001'等へ変わるが、マテリアル(データブロック)はPhase Cでmaterial=Falseを指定してシングルユーザー化しないため共有されたまま残り、名前も元の'T09_source_cube'のまま出力される。これ自体は正しい挙動であり、材質名が存在すること自体はバグではない。本当に確認すべきは『除外コレクション内の元オブジェクトが実体化コピーとは別にもう一つ紛れ込んでいないか』であり、それは頂点数で判定できる: 立方体1個分はvertex_count=24(フラットシェーディングで面ごとに法線が違うため8頂点が面当たり4頂点×6面=24個に分離される)。元オブジェクトも一緒に漏れ出ていれば48になるはずで、実機検証(Blender 5.2.2)では24だった(漏れていない)ことを確認済み" }
+      }
+    },
+
+    "T10_hidden_draft": {
+      "object": "T10_hidden_draft",
+      "material": "T10_hidden_draft",
+      "description": "目のアイコン(hide_set)で隠した下書きメッシュ",
+      "mmdtools_baseline": {
+        "attached": false,
+        "exported": false,
+        "reason": "attach_meshesはcontext.visible_objectsしか見ない(operators/misc.py:263)。目のアイコンで隠すとvisible_objectsに入らないため、そもそもアーマチュアの子にすらならない"
+      },
+      "stage2pmx_target": {
+        "exported": false,
+        "note": "既定では出力しない(下書きは混入させない)のが正しい。ただし利用者が『隠した物も含める』を選べるオプションはあってよい"
+      }
+    },
+
+    "T10b_monitor_off": {
+      "object": "T10b_monitor_off",
+      "material": "T10b_monitor_off",
+      "description": "モニターアイコン(hide_viewport=True)で無効化したメッシュ",
+      "mmdtools_baseline": {
+        "attached": false,
+        "exported": false,
+        "reason": "T10と同じくcontext.visible_objectsに入らないため、attach_meshesの時点で除外される"
+      },
+      "stage2pmx_target": {
+        "exported": false,
+        "note": "T10と同じ結論になることを確認(目のアイコンでもモニターアイコンでも『非表示は拾わない』で挙動を揃える)"
+      }
+    },
+
+    "T11_uv2": {
+      "object": "T11_uv2",
+      "material": "T11_uv2",
+      "description": "UVマップ2本。先頭UV(UVMap)は全頂点U=[0,0.5]、2本目(UVMap2)はU=[0.5,1]。画像ノードはUV MapノードでUVMap2を指す",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false },
+        "geometry": {
+          "uv1_u_range": [0.0, 0.5],
+          "add_uv1_u_range": [0.5, 1.0],
+          "note": "PMXの一次UV(vertex.uv)には一覧の先頭=UVMapがそのまま出る(U=[0,0.5])。2本目UVMap2はADD UV1としてU=[0.5,1]で入る(core/pmx/exporter.py:1399-1414,1272)。Vは書き出し時に1-vへ反転されるが範囲は変わらない"
+        }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": "T11_uv2_marker.png", "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "geometry": {
+          "uv1_u_range": [0.5, 1.0],
+          "note": "シェーダーが実際に参照しているUVMap2を一覧の先頭へ並べ替えてから書き出すことで、エクスポートされる一次UVが[0.5,1]になり、画像との対応が正しくなる"
+        }
+      }
+    },
+
+    "T12_tiled": {
+      "object": "T12_tiled",
+      "material": "T12_tiled",
+      "description": "Mappingノードでスケール4倍のタイル床。Mapping/TexCoordノードはメッシュのUVデータ自体を変えないため、MMD Toolsは常に素のUV([0,1])しか見ない",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false },
+        "geometry": { "uv1_u_range": [0.0, 1.0], "uv1_v_range": [0.0, 1.0] }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": "T12_tiled_marker.png", "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "geometry": {
+          "uv1_u_range": [0.0, 4.0],
+          "uv1_v_range": [-3.0, 1.0],
+          "note": "Mappingノードのスケール値をメッシュのUV自体に焼き込む(頂点UVを4倍に拡大しテクスチャはREPEATでコピー)ことで、タイル模様をPMXでも再現する。2026-10-02訂正: 当初uv1_v_rangeを[0,4]としていたが誤り。MMD Tools自身のPMXエクスポータはUVのV成分だけを常に`1.0-v`へ反転してから書き出す(core/pmx/exporter.py: flipUV_V, 104-106行目、呼び出し160行目)。これは全メッシュに無条件でかかる既存のMMD Tools仕様であり、stage2pmxはexport_pmxをそのまま呼ぶ以上この反転を変えられないし変えるべきでもない(V=[0,1]の通常ケースでは反転しても範囲の見た目が[0,1]のままなので今まで気づかれなかった)。焼き込み後の生UV(反転前)はv=[0,4]で合っているため、Uは反転の影響を受けずそのまま[0,4]、Vは反転後[1-4, 1-0]=[-3,1]になるのが正しい。実機検証(Blender 5.2.2)でもuv1_u_range=[0,4]・uv1_v_range=[-3,1]を確認済み"
+        }
+      }
+    },
+
+    "T13_backface_off": {
+      "object": "T13_backface_off",
+      "material": "T13_backface_off",
+      "description": "use_backface_culling=False(既定)の板。両面表示が正しい",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false },
+        "note": "baselineはis_double_sidedの既定Falseのまま=常に片面になってしまう(本来は両面であるべきBlender設定が反映されない)"
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false }
+      }
+    },
+
+    "T13b_backface_on": {
+      "object": "T13b_backface_on",
+      "material": "T13b_backface_on",
+      "description": "use_backface_culling=Trueの板。片面表示が正しい",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false },
+        "note": "baselineはたまたまis_double_sided=Falseなので結果だけ見ると一致するが、それはBlenderの設定を読んだからではなく既定値のため(他のケースと同様に常にFalseになっているだけ)"
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false }
+      }
+    },
+
+    "T14_vertex_color": {
+      "object": "T14_vertex_color",
+      "material": "T14_vertex_color",
+      "description": "カラー属性(頂点カラー)をBase Colorに(X<0=赤, X>=0=緑)",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false },
+        "note": "PMXには頂点カラー欄が無く(🧱)、MMD標準描画では見えない。MMD ToolsはVertex Colorノードを画像として拾わないため、素のまま灰色材質になる"
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": "baked", "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "note": "頂点カラーを画像にベイクして貼り直すことで近似できる(🧱の限界なので完全一致はしない)"
+      }
+    },
+
+    "T15_neg_scale": {
+      "object": "T15_neg_scale",
+      "material": "T15_neg_scale",
+      "description": "Xスケール-1の箱(ミラー)。幾何formation(座標変換)は材質変換の有無に関係なくexporterが一貫して処理するため、baselineとstage2pmxで結果は同じになるはず",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false },
+        "geometry": {
+          "bbox_pmx": { "min": [106.25, 0.0, -56.25], "max": [118.75, 12.5, -43.75] },
+          "tolerance": 0.05,
+          "note": "cube size=1 at world(9,-4,0.5), scale(-1,1,1) -> world bbox x[8.5,9.5] y[-4.5,-3.5] z[0,1.0]。pmx = (x*12.5, z*12.5, y*12.5)"
+        }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "geometry": { "bbox_pmx": { "min": [106.25, 0.0, -56.25], "max": [118.75, 12.5, -43.75] }, "tolerance": 0.05 },
+        "note": "幾何formationはbaselineと同じで正しい。負スケールによる面の裏返り(法線反転)で片面表示だと黒く抜けるため、三角形の頂点順を補正しているか目視/法線チェックで別途確認すること(本json内ではbboxのみ機械判定)"
+      }
+    },
+
+    "T16_edge_trap": {
+      "object": "T16_edge_trap",
+      "material": "T16_edge_trap",
+      "description": "line_color(Freestyleの線色)のアルファ=1の材質。輪郭線とは無関係の設定だが、MMD Toolsの『Convert to MMD Model』はこの値だけを見て輪郭線on/offを決める(operators/model.py:352-355: line_color[3] >= edge_threshold(既定0.1)でenabled_toon_edge=True)。この材質は輪郭線オフが正しい",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false },
+        "note": "baseline(create_root+attach+export)は convert_to_mmd_model を呼ばないため、この罠はbaselineでは発火しない(たまたまFalseのまま)。罠は『Convert to MMD Model』使用時、またはstage2pmxが同じ発想のヒューリスティックを実装した場合に発火する"
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "note": "重要な回帰テスト: stage2pmxはFreestyleのline_colorだけを根拠に輪郭線on/offを決めてはいけない(MMD Toolsの既存の罠を引き継がない)"
+      }
+    },
+
+    "T17_packed": {
+      "object": "T17_packed",
+      "material": "T17_packed",
+      "description": "パックされた画像(.blendに埋め込み、外部ファイル参照なし)",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": "T17_packed.png", "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "note": "パック画像は一旦unpack(またはPNGとして書き出し)してからtextures\\へコピーする必要がある"
+      }
+    },
+
+    "T18_missing": {
+      "object": "T18_missing",
+      "material": "T18_missing",
+      "description": "存在しないファイルを参照する画像",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視。画像が壊れていてもエクスポート自体はエラーにならない(texture=null)",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "must_not_error": true,
+        "must_report_warning": true,
+        "note": "画像が見つからない場合はクラッシュせず、チェックレポートに警告として出すこと"
+      }
+    },
+
+    "T19_light_and_camera": {
+      "object": ["TestCam", "TestSun"],
+      "material": null,
+      "description": "ライトとカメラ。PMXに入らないのが期待値で、エラーにもならないこと",
+      "mmdtools_baseline": {
+        "attached": false,
+        "exported": false,
+        "reason": "type がそれぞれ CAMERA / LIGHT で is_mesh_object=False のため拾われない。エラーにはならない"
+      },
+      "stage2pmx_target": {
+        "exported": false,
+        "must_not_error": true
+      }
+    },
+
+    "T20_child_of_empty": {
+      "object": "T20_child_of_empty",
+      "material": "T20_child_of_empty",
+      "description": "空オブジェクト(T20_parent_empty)の子のメッシュ",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "attach_mesh_objects は __get_root_object でメッシュの先祖を辿った『一番上の先祖』(=T20_parent_empty)をアーマチュアの子にする(core/model.py:777-792)。結果としてT20_child_of_emptyはT20_parent_empty経由でアーマチュアの孫になり、iterate_mesh_objectsが再帰的に辿るため拾われる",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false },
+        "note": "これはMMD Tools標準機能で既に正しく動くケース(孫でもOK)。stage2pmxで壊さないことの確認用"
+      }
+    },
+
+    "T21_shared_a": {
+      "object": "T21_shared_a",
+      "material": "T21_shared",
+      "description": "T21_shared_bと材質 T21_shared を共有する片方",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": true, "enabled_toon_edge": false }
+      }
+    },
+
+    "T21_shared_b": {
+      "object": "T21_shared_b",
+      "material": "T21_shared",
+      "description": "T21_shared_aと材質 T21_shared を共有するもう片方",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視"
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "note": "T21_shared_a/b はPMXでは『T21_shared』という1つの材質に統合されるはず(bpy.data.materials[mat_name]をキーに統合、core/pmx/exporter.py:124-135)。material_unique_count: 2つのBlenderオブジェクトが1つのPMX材質にまとまることをcheck_pmx.pyで別途検証する"
+      }
+    },
+
+    "T22_nonuniform": {
+      "object": "T22_nonuniform",
+      "material": "T22_nonuniform",
+      "description": "非一様スケール(2,1,0.5)の箱",
+      "mmdtools_baseline": {
+        "attached": true,
+        "exported": true,
+        "reason": "MESH・可視",
+        "material": { "texture": null, "alpha_lt_1": false, "is_double_sided": false, "enabled_toon_edge": false },
+        "geometry": {
+          "bbox_pmx": { "min": [175.0, 0.0, -18.75], "max": [200.0, 6.25, -6.25] },
+          "tolerance": 0.05,
+          "note": "cube size=1 at world(15,-1,0.25), scale(2,1,0.5) -> world bbox x[14,16] y[-1.5,-0.5] z[0,0.5]。pmx=(x*12.5,z*12.5,y*12.5)"
+        }
+      },
+      "stage2pmx_target": {
+        "exported": true,
+        "geometry": { "bbox_pmx": { "min": [175.0, 0.0, -18.75], "max": [200.0, 6.25, -6.25] }, "tolerance": 0.05 },
+        "note": "非一様スケールの幾何変換はexporterが一貫して処理するのでbaselineと同じで正しい(stage2pmxが壊さないことの確認用)"
+      }
+    }
+  },
+
+  "cross_case_checks": {
+    "T21_material_unification": {
+      "description": "T21_shared_a と T21_shared_b は PMX材質一覧の中で『T21_shared』という名前の材質が1個だけ存在し、その頂点数(vertex_count)が両オブジェクト分(箱2個=12面*2=24三角形=72頂点相当のface-corner数)を含んでいること",
+      "material_name": "T21_shared",
+      "expected_material_count": 1
+    },
+    "global_material_order": {
+      "description": "PMX材質の並び順はオブジェクト名の昇順になっているはず(core/pmx/exporter.py:1400 'sorted(meshes, key=lambda x: x.name)')。check_pmx.pyで実際の並びを出力して目視確認する"
+    }
+  }
+}

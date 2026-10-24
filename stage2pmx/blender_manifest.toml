@@ -1,0 +1,28 @@
+schema_version = "1.0.0"
+
+id = "stage2pmx"
+version = "0.2.0"
+name = "Stage to PMX"
+tagline = "MMD Toolsなしで、Blenderのステージをボタン1つでPMXにする"
+maintainer = "ta402-2"
+website = "https://github.com/ta402-2/stage2pmx"
+type = "add-on"
+
+tags = ["Import-Export", "Mesh"]
+
+blender_version_min = "4.2.0"
+
+license = [
+    "SPDX:GPL-3.0-or-later",
+]
+
+[permissions]
+files = "PMX・テクスチャ・レポートを出力フォルダに書き出します"
+
+[build]
+paths_exclude_pattern = [
+    "__pycache__/",
+    "tools/",
+    "*.pyc",
+    "*.zip",
+]

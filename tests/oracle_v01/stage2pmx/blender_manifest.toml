@@ -1,0 +1,19 @@
+schema_version = "1.0.0"
+
+id = "stage2pmx"
+version = "0.1.0"
+name = "Stage to PMX"
+tagline = "MMD用ステージをほぼ自動でPMXに変換するアドオン"
+maintainer = "stage2pmx contributors"
+type = "add-on"
+
+tags = ["Import-Export", "Mesh"]
+
+blender_version_min = "4.2.0"
+
+license = [
+    "SPDX:GPL-3.0-or-later",
+]
+
+[permissions]
+files = "変換したPMXファイルと変換レポートをディスクに書き出します"
