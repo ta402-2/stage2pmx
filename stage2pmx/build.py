@@ -293,7 +293,8 @@ def assemble_file(model_name, file_index, n_files, pbs, opts, notes, camera_pmx,
     parts_mod.allocate_names(part_list, opts)
 
     name = model_name if n_files == 1 else "%s (%d/%d)" % (model_name, file_index + 1, n_files)
-    model = PmxModel(name=name, name_e=ascii_stem(model_name), comment=comment)
+    # 英語名: 英数字の名前はそのまま、日本語の名前は日本語のまま(英語表示の MMD で「1_457289」のような名前にならないように)
+    model = PmxModel(name=name, name_e=_EnglishNames().take(name, fallback=name), comment=comment)
 
     # ---- 頂点 ----
     offs = []
