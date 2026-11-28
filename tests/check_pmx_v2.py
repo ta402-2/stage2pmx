@@ -280,6 +280,11 @@ def check_names_frames_textures(C, pf):
     R.check("S08.bones_structure", not probs, tag + "ボーン0は '全ての親'、親番号は有効", tag + "; ".join(probs[:5]), file=pf.name)
     _check_names(C, "S08.bone_names", [b["name"] for b in bones], tag + "ボーン", pf)
     _check_names(C, "S09.morph_names", [m["name"] for m in raw["morphs"]], tag + "モーフ", pf)
+    # 英語名(英語表示の MMD は英語名が空だと "Null_番号" とだけ出る。Windows の MMD 9.32 で確認)
+    empty_e = ([b["name"] for b in bones if not b.get("name_e")] + [m["name"] for m in raw["morphs"] if not m.get("name_e")]
+               + [m["name"] for m in raw["materials"] if not m.get("name_e")])
+    R.check("S09.english_names", not empty_e, tag + "全ボーン・モーフ・材質に英語名がある(英語表示の MMD で Null_番号 とだけ出ない)",
+            tag + f"英語名が空のボーン/モーフ/材質: {empty_e[:5]}", file=pf.name)
 
     # 表示枠
     disp = raw["display"]

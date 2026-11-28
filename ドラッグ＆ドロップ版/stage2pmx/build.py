@@ -14,6 +14,7 @@ PmxModel には「PMX にそのまま書く値」を入れる（pmx_model.py の
 
 import hashlib
 import os
+import re
 import time
 import traceback
 
@@ -26,6 +27,29 @@ from .images import ImageExporter
 from .options import VERSION
 from .pmx_model import (Bone, DisplayFrame, Material, MaterialMorphOffset, Morph, PmxModel)
 from .util import safe_file_stem, ascii_stem, UniqueNames, unique_strings, cp932_ok, io_error_text
+
+
+class _EnglishNames:
+    """英語表示の MMD で「Null_番号」とだけ出ないように、パーツのボーンとモーフに英語名を付ける。
+    英数字だけの名前は(空白を _ にして)そのまま使う。日本語を含む名前は、無理に英字に直すとどのパーツか
+    分からなくなるので、fallback(日本語の名前)をそのまま英語名の欄にも入れる(英語表示の MMD でも日本語は表示される)。
+    重複は _2, _3 … で区別する(大文字小文字は区別しない)。"""
+
+    def __init__(self, reserved=()):
+        self._used = {r.lower() for r in reserved}
+
+    def take(self, name, ascii_prefix="", fallback=""):
+        s = (name or "").strip()
+        if s and s.isascii():
+            cand = ascii_prefix + re.sub(r"\s+", "_", s)
+        else:
+            cand = (fallback or s or "").strip() or (ascii_prefix + "Part")
+        base, n = cand, 1
+        while cand.lower() in self._used:
+            n += 1
+            cand = "%s_%d" % (base, n)
+        self._used.add(cand.lower())
+        return cand
 
 VERTEX_WARN = 100_000
 VERTEX_DANGER = 500_000
@@ -289,6 +313,9 @@ def assemble_file(model_name, file_index, n_files, pbs, opts, notes, camera_pmx,
     model.edge_scale = 1.0
 
     # ---- ボーン ----
+    eng_bones = _EnglishNames(reserved=(parts_mod.ROOT_BONE_E,))
+    eng_morphs = _EnglishNames()
+    eng_mats = _EnglishNames()
     bones = [Bone(name=parts_mod.ROOT_BONE, name_e=parts_mod.ROOT_BONE_E, position=(0.0, 0.0, 0.0),
                   parent=-1, tail_offset=(0.0, 5.0, 0.0))]
     bone_of_part = {}
@@ -306,7 +333,8 @@ def assemble_file(model_name, file_index, n_files, pbs, opts, notes, camera_pmx,
                 position = (float((lo[0] + hi[0]) / 2), float(lo[1]), float((lo[2] + hi[2]) / 2))
             height = float(hi[1] - lo[1])
             tail = min(max(height * 0.25, 0.5), 5.0)
-            bones.append(Bone(name=p.bone_name, name_e="", position=position, parent=0, tail_offset=(0.0, tail, 0.0)))
+            bones.append(Bone(name=p.bone_name, name_e=eng_bones.take(p.name, fallback=p.bone_name),
+                              position=position, parent=0, tail_offset=(0.0, tail, 0.0)))
             p.bone_index = len(bones) - 1
             bone_of_part[p.key] = p.bone_index
     model.bones = bones
@@ -371,6 +399,7 @@ def assemble_file(model_name, file_index, n_files, pbs, opts, notes, camera_pmx,
         translucent = v.alpha_mode == M.ALPHA_VALUE and alpha < 0.999
         mat = Material(
             name=nm,
+            name_e=eng_mats.take(nm, fallback=nm),
             diffuse=(diffuse[0], diffuse[1], diffuse[2], alpha),
             specular=M.DEFAULT_SPECULAR,
             shininess=M.DEFAULT_SHININESS,
@@ -428,7 +457,8 @@ def assemble_file(model_name, file_index, n_files, pbs, opts, notes, camera_pmx,
                     ))
             if not offsets:
                 continue
-            morphs.append(Morph(name=p.morph_name, name_e="", panel=4, offsets=offsets))
+            morphs.append(Morph(name=p.morph_name, name_e=eng_morphs.take(p.name, ascii_prefix="hide_", fallback=p.morph_name),
+                                panel=4, offsets=offsets))
             p.morph_index = len(morphs) - 1
     model.morphs = morphs
 
