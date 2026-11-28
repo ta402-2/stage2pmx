@@ -4,6 +4,7 @@
 # Windows のバッチファイルと、その説明書(メモ帳で読む)は CRLF
 # PMX変換.bat は Shift_JIS(cp932)で保存する。UTF-8 にすると、日本語版 Windows の cmd が日本語の行を読み違えて
 # 行の途中を命令として実行する(tests/check_launchers.py の L04 が見張る)
+# (GitHub の Web 表示や git diff では文字化けして見えることがあるが、中身は正しい。読むときは iconv -f CP932 -t UTF-8)
 *.bat text eol=crlf
 ドラッグ＆ドロップ版/*.txt text eol=crlf
 

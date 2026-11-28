@@ -294,7 +294,7 @@ else
     printf "%s\t%s\t%s\t%s\n" "default_outdir_layout" "1" "0" "-" >> "$STEPS_TSV"
 fi
 
-# ドラッグ＆ドロップ版(PMX変換.bat / PMX変換.command): 構造の点検(.bat は Windows 実機が無いので構造だけ)と、.command を空白・日本語・括弧を含む場所の
+# ドラッグ＆ドロップ版(PMX変換.bat / PMX変換.command): 構造の点検(.bat は Mac では動かせないので構造だけ。Windows 実機での確認は README_使い方.md を参照)と、.command を空白・日本語・括弧を含む場所の
 # .blend で実際に動かす(成功/失敗の混在・入力なし・Blender の場所違い・オプション・端末への入力)。同梱の stage2pmx が本体と同一かも見る。
 # S2P_PKG で本体を差し替えている間(変異テスト)は、同梱コピーを試しても意味が無いので省く。
 DD="$ROOT/ドラッグ＆ドロップ版"
