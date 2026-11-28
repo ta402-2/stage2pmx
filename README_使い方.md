@@ -10,7 +10,7 @@
 
 v0.1 は PMX の書き出しを **MMD Tools** に頼っていたので、MMD Tools を先に入れる必要がありました。
 **v0.2 は PMX を自分で書き出します。MMD Tools は不要です**(入っていても、使いません)。
-入れるのは、このアドオン1つ(`stage2pmx-0.2.0.zip`。GitHub の Releases で配布予定。それまでは自分で ZIP を作る。下の「準備」を参照)だけです。ドラッグ＆ドロップ版なら、Blender に何も入れる必要がありません。
+入れるのは、このアドオン1つ(`stage2pmx-0.2.0.zip`。GitHub の Releases からダウンロード。下の「準備」を参照)だけです。ドラッグ＆ドロップ版なら、Blender に何も入れる必要がありません。
 
 対象の Blender は **4.2 以降**です(**4.2.23 LTS と 5.2.2 LTS の両方で、自動テストが全部合格**しています)。
 
@@ -24,7 +24,7 @@ v0.1 は PMX の書き出しを **MMD Tools** に頼っていたので、MMD Too
 | `docs/` | 最初の調査メモ(`調査まとめ.md` / `02_求めるPMXにならない原因.md`)と、検証結果(`03_検証結果_6ステージ.md`) |
 | `tests/` | テスト一式(開発者向け。`tests/README_tests_v2.md`) |
 
-Blender に入れる ZIP(`stage2pmx-0.2.0.zip`)は、GitHub の Releases で配る予定です。自分で ZIP を作るときは、`stage2pmx/README.md` の「インストール」を見てください。
+Blender に入れる ZIP(`stage2pmx-0.2.0.zip`)は、GitHub の [Releases](https://github.com/ta402-2/stage2pmx/releases) にあります(ドラッグ＆ドロップ版 `stage2pmx-dragdrop-0.2.0.zip` も同じ場所)。自分で ZIP を作るときは、`stage2pmx/README.md` の「インストール」を見てください。
 
 ## 2つの使い方
 
@@ -36,7 +36,7 @@ Blender に入れる ZIP(`stage2pmx-0.2.0.zip`)は、GitHub の Releases で配�
 
 1. Blender を起動します。
 2. 上のメニューの「編集」→「プリファレンス」を開きます。
-3. 左の一覧から「**拡張機能**」を選びます(日本語表示の版によっては「機能拡張」、英語表示では Get Extensions と出ます)。
+3. 左の一覧から「**拡張機能**」を選びます(日本語表示の版によっては「機能拡張」、英語表示では Get Extensions と出ます。「**アドオン**」のタブにも同じ「ディスクからインストール」があり、どちらから入れても同じです)。
 4. 右上の「**∨**」(小さな下向きの矢印)を押して、「**ディスクからインストール**」を選びます。
 5. `stage2pmx-0.2.0.zip` を選びます(解凍しないでそのまま)。
 6. 一覧に「Stage to PMX」が出るので、チェックが入っていること(有効)を確かめます。
