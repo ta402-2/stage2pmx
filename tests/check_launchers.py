@@ -11,9 +11,11 @@ check_launchers.py  --  「ドラッグ＆ドロップ版」(PMX変換.bat / PMX
   L01 中身      PMX変換.bat / PMX変換.command / stage2pmx / はじめに読んでね.txt があり、余計なもの(__pycache__ など)が無い
   L02 コピー    同梱の stage2pmx が、本体(stage2pmx/)と1バイトも違わない(古いコピーを配ってしまわない)
   L03 .command  shebang・LF・実行権限・zsh の構文・危ない命令(eval, rm)が無い
-  L04 .bat      Windows 実機では動かせないので、構造を点検する:
-                CRLF のみ・BOM 無し・UTF-8 として読める・chcp 65001 より前は ASCII だけ・ラベル/goto/call が無い
-                (UTF-8 + chcp 65001 では、goto/call のラベルが探せなくなる既知の不具合があるため、使わない設計)・
+  L04 .bat      Mac では動かせないので、構造を点検する(Windows 11 の日本語ロケールで実際に動かして決めた形):
+                CRLF のみ・BOM 無し・Shift_JIS(cp932)で保存(UTF-8 ではない)・chcp 932 までと chcp 65001 から後ろは
+                ASCII だけ・Shift_JIS の2バイト目が | ^ になる文字が無い・ラベル/goto/call が無い
+                (日本語版 Windows の cmd は、UTF-8 の .bat を chcp 65001 で読むと日本語の行の長さを数え違えて、
+                行の途中を命令として実行する。ラベルを探すときも同じように読み違えるので、使わない設計)・
                 ( ) ブロックの対応と、echo 本文の特殊文字(ブロックを壊す ) & | < > ^)・rem 行の %・
                 Blender を探す順番・引数の引用符・--factory-startup など・ERRORLEVEL の読み方・遅延展開が無効・
                 del/rd が一時の要約ファイルだけ・ファイル名の一覧 %* をブロックや for の中で使わない
@@ -80,22 +82,48 @@ def lint_bat(data):
         probs.append("BOM が付いている(先頭行が壊れる)")
     if data.count(b"\n") != data.count(b"\r\n") or b"\r" in data.replace(b"\r\n", b""):
         probs.append("改行が CRLF だけになっていない(LF だけの行があると ( ) ブロックが誤動作することがある)")
+    # 文字コード: Shift_JIS(cp932)。日本語版 Windows の cmd は、UTF-8 の .bat を chcp 65001 で読むと、日本語を含む行の
+    # 長さを数え違えて行の途中を命令として実行する(Windows 11 の日本語ロケールで確認。chcp 65001 を先に済ませても同じ)
+    if any(b > 127 for b in data):
+        try:
+            data.decode("utf-8")
+            probs.append("UTF-8 で保存されている(日本語版 Windows の cmd が日本語の行を読み違えて、行の途中を命令として実行する。Shift_JIS(cp932)で保存する)")
+        except UnicodeDecodeError:
+            pass
     try:
-        text = data.decode("utf-8")
+        text = data.decode("cp932")
     except UnicodeDecodeError as exc:
-        return probs + [f"UTF-8 として読めない: {exc}"]
-    idx = data.find(b"chcp 65001")
-    if idx < 0:
-        probs.append("chcp 65001 が無い(日本語が文字化けする)")
-    else:
-        if any(b > 127 for b in data[:idx]):
-            probs.append("chcp 65001 より前に ASCII 以外がある(日本語 Windows の cp932 で改行が飲み込まれる)")
+        return probs + [f"Shift_JIS(cp932)として読めない: {exc}"]
     lines = text.split("\r\n")
+    # chcp 932(ここから日本語を Shift_JIS として読む) → chcp 65001(Blender の出力を UTF-8 で表示。ここから後ろは ASCII だけ)
+    def _is_rem(ln):
+        low = ln.strip().lower()
+        return low == "rem" or low.startswith("rem ") or low.startswith("rem\t")
+    i932 = next((i for i, ln in enumerate(lines) if re.match(r"^\s*chcp\s+932\b", ln, re.I)), None)
+    i65001 = next((i for i, ln in enumerate(lines) if not _is_rem(ln) and re.search(r"\bchcp\s+65001\b", ln, re.I)), None)
+    if i932 is None:
+        probs.append("chcp 932 が無い(利用者の窓の文字コードが 932 でないと、日本語の行を読み違える)")
+    if i65001 is None:
+        probs.append("chcp 65001 が無い(Blender の出力の日本語(ファイルの場所など)が文字化けする)")
+    if i932 is not None and i65001 is not None and i932 > i65001:
+        probs.append("chcp 932 が chcp 65001 より後ろにある")
+    for i, ln in enumerate(lines):
+        if not any(ord(c) > 127 for c in ln):
+            continue
+        if i932 is not None and i <= i932:
+            probs.append(f"L{i + 1}: chcp 932 より前に ASCII 以外がある(利用者の窓の文字コードのまま読まれる): {ln.strip()[:40]}")
+        if i65001 is not None and i >= i65001:
+            probs.append(f"L{i + 1}: chcp 65001 より後ろに ASCII 以外がある(cmd が行の長さを数え違えて、行の途中を命令として実行する): {ln.strip()[:40]}")
+        for ch in ln:
+            if ord(ch) > 127:
+                b = ch.encode("cp932")
+                if len(b) == 2 and b[1] in (0x7C, 0x5E):
+                    probs.append(f"L{i + 1}: 『{ch}』の Shift_JIS の2バイト目が {chr(b[1])!r}(chcp 932 が効かない環境で、パイプ・エスケープとして解釈される)")
     # ラベル・goto・call
     for no, ln in enumerate(lines, 1):
         s = ln.strip()
         if re.match(r"^:[^:\s]", s):
-            probs.append(f"L{no}: ラベルがある({s[:30]}): UTF-8+chcp 65001 ではラベルが見つからなくなる既知の不具合がある")
+            probs.append(f"L{no}: ラベルがある({s[:30]}): 日本語の行があるファイルを chcp 65001 で読むと、ラベルを探すときに行を読み違える")
         if re.match(r"^(goto|call)\b", s, re.I) or re.search(r"\b(goto|call)\s+:", s, re.I):
             probs.append(f"L{no}: goto/call がある: {s[:50]}")
     # ( ) の対応、echo 本文、rem 行
@@ -227,9 +255,10 @@ def lint_command(path):
         code = "\n".join(ln for ln in text.split("\n") if not ln.lstrip().startswith("#"))
         if re.search(pat, code):
             probs.append(why)
-    r = subprocess.run(["zsh", "-n", path], capture_output=True, text=True)
-    if r.returncode != 0:
-        probs.append("zsh -n の構文エラー: " + (r.stderr or r.stdout).strip()[:200])
+    if shutil.which("zsh"):        # Windows には zsh が無い(そのときは main で SKIP と記録する)
+        r = subprocess.run(["zsh", "-n", path], capture_output=True, text=True)
+        if r.returncode != 0:
+            probs.append("zsh -n の構文エラー: " + (r.stderr or r.stdout).strip()[:200])
     for needle in ["--factory-startup", "--python-exit-code 1", "cli.py", "BLENDER_SETTING", "EXTRA_OPTIONS", "/Applications/Blender.app"]:
         if needle not in text:
             probs.append(f"必要な記述が無い: {needle}")
@@ -349,6 +378,8 @@ def main():
     if os.path.isfile(cmd_path):
         pr = lint_command(cmd_path)
         R.check("L03.command_static", not pr, "PMX変換.command: shebang・LF・実行権限・zsh 構文・危ない命令なし", "PMX変換.command の問題: " + "; ".join(pr))
+        if not shutil.which("zsh"):
+            R.add("L03.command_zsh_syntax", "SKIP", "zsh が無い環境(Windows など)なので、PMX変換.command の構文検査(zsh -n)は省略")
     else:
         R.add("L03.command_static", "FAIL", "PMX変換.command が無い")
 
@@ -356,20 +387,24 @@ def main():
     bat_path = os.path.join(dd, "PMX変換.bat")
     if os.path.isfile(bat_path):
         pr = lint_bat(open(bat_path, "rb").read())
-        R.check("L04.bat_static", not pr, "PMX変換.bat: CRLF・BOM無し・chcp 65001 前は ASCII・ラベル無し・( ) の対応・引用符・探す順番・終了コード", "PMX変換.bat の問題: " + " | ".join(pr[:8]))
+        R.check("L04.bat_static", not pr, "PMX変換.bat: CRLF・BOM無し・Shift_JIS・chcp 932 まで/chcp 65001 から後ろは ASCII・ラベル無し・( ) の対応・引用符・探す順番・終了コード", "PMX変換.bat の問題: " + " | ".join(pr[:8]))
         # 点検の点検: 壊したバッチを、点検がちゃんと弾くか
         good = open(bat_path, "rb").read()
         mutants = {
             "LF だけ": good.replace(b"\r\n", b"\n"),
             "BOM": b"\xef\xbb\xbf" + good,
-            "chcp より前に日本語": "rem 日本語\r\n".encode("utf-8") + good,
+            "UTF-8 で保存": good.decode("cp932").encode("utf-8"),
+            "chcp 932 より前に日本語": "rem 日本語\r\n".encode("cp932") + good,
+            "chcp 932 が無い": re.sub(rb"(?m)^chcp 932[^\r\n]*\r\n", b"", good, count=1),
+            "chcp 65001 より後ろに日本語": good.replace(b"\r\npause\r\n", "\r\necho 日本語\r\npause\r\n".encode("cp932"), 1),
+            "2バイト目が | の文字": good.replace("echo ダブルクリックだけでは動きません。".encode("cp932"), "echo ダブルクリックだけでは動きません。ポップアップ".encode("cp932"), 1),
             "ラベル": good + b"\r\n:done\r\n",
             "goto": good + b"\r\ngoto done\r\n",
             "引用符なしのパス": good.replace(b'-P "%BATCH%"', b"-P %BATCH%"),
             "%ERRORLEVEL%": good.replace(b"if errorlevel 1 set", b"if %ERRORLEVEL% GEQ 1 set"),
             "遅延展開": good.replace(b"DisableDelayedExpansion", b"EnableDelayedExpansion"),
-            "echo の ) ": good.replace("echo ダブルクリックだけでは動きません。".encode(), "echo ダブルクリックだけでは動きません(注意)。".encode()),
-            "括弧が足りない": good.replace("  set \"S2P_RC=2\"\r\n)\r\n\r\nrem ---- 変換".encode(), "  set \"S2P_RC=2\"\r\n\r\nrem ---- 変換".encode(), 1),
+            "echo の ) ": good.replace("echo ダブルクリックだけでは動きません。".encode("cp932"), "echo ダブルクリックだけでは動きません(注意)。".encode("cp932")),
+            "括弧が足りない": good.replace("  set \"S2P_RC=2\"\r\n)\r\n\r\nrem ---- 変換".encode("cp932"), "  set \"S2P_RC=2\"\r\n\r\nrem ---- 変換".encode("cp932"), 1),
             "for で %*": good + b"\r\nfor %%F in (%*) do echo %%F\r\n",
             "ブロックの中の %*": good.replace(b'if "%S2P_RC%"=="0" "%BL%"', b'if "%S2P_RC%"=="0" (\r\n  "%BL%"', 1).replace(b"--files %*\r\n", b"--files %*\r\n)\r\n", 1),
             "pause 無し": good.replace(b"\r\npause\r\n", b"\r\n"),

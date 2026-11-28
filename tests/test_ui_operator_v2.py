@@ -289,6 +289,8 @@ def main():
     # --- I: 書き込めない出力先 → 日本語で止まる(子プロセスも一時フォルダも作らない) ---
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         R.add("UI.unwritable", "SKIP", "root では読み取り専用のテストができない")
+    elif os.name == "nt":
+        R.add("UI.unwritable", "SKIP", "Windows はフォルダの読み取り専用属性(chmod 0o555)では書き込みを止められないので省略")
     else:
         ro = os.path.join(work, "case_i_ro")
         os.makedirs(ro)

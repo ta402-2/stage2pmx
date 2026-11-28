@@ -1,58 +1,67 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+rem This file is Shift_JIS (CP932) + CRLF. Lines up to "chcp 932" and after "chcp 65001" must be ASCII only.
 for /f "tokens=2 delims=:" %%a in ('chcp') do set "S2P_OLDCP=%%a"
-chcp 65001 >nul
+chcp 932 >nul 2>&1
 rem ============================================================================
-rem  PMXå¤‰æ›.bat  --  Blender ã®ã‚¹ãƒ†ãƒ¼ã‚¸(.blend)ã‚’ PMX ã«å¤‰æ›ã—ã¾ã™(Windows ç”¨)
+rem  PMX•ÏŠ·.bat  --  Blender ‚ÌƒXƒe[ƒW(.blend)‚ð PMX ‚É•ÏŠ·‚µ‚Ü‚·(Windows —p)
 rem ============================================================================
-rem  ä½¿ã„æ–¹
-rem    .blend ãƒ•ã‚¡ã‚¤ãƒ«(ã„ãã¤ã§ã‚‚)ã‚’ã€ã“ã®ãƒ•ã‚¡ã‚¤ãƒ«ã®ã‚¢ã‚¤ã‚³ãƒ³ã«ãƒ‰ãƒ©ãƒƒã‚°ï¼†ãƒ‰ãƒ­ãƒƒãƒ—ã™ã‚‹ã ã‘ã§ã™ã€‚
-rem    çµæžœã¯ã€.blend ã¨åŒã˜å ´æ‰€ã®ã€Œãƒ•ã‚¡ã‚¤ãƒ«å_PMXã€ãƒ•ã‚©ãƒ«ãƒ€ã«å‡ºã¾ã™ã€‚
-rem    å…ƒã® .blend ã¯æ›¸ãæ›ãˆã¾ã›ã‚“ã€‚MMD Tools ã¯è¦ã‚Šã¾ã›ã‚“ã€‚
+rem  Žg‚¢•û
+rem    .blend ƒtƒ@ƒCƒ‹(‚¢‚­‚Â‚Å‚à)‚ðA‚±‚Ìƒtƒ@ƒCƒ‹‚ÌƒAƒCƒRƒ“‚Éƒhƒ‰ƒbƒO•ƒhƒƒbƒv‚·‚é‚¾‚¯‚Å‚·B
+rem    Œ‹‰Ê‚ÍA.blend ‚Æ“¯‚¶êŠ‚Ìuƒtƒ@ƒCƒ‹–¼_PMXvƒtƒHƒ‹ƒ_‚Éo‚Ü‚·B
+rem    Œ³‚Ì .blend ‚Í‘‚«Š·‚¦‚Ü‚¹‚ñBMMD Tools ‚Í—v‚è‚Ü‚¹‚ñB
 rem
-rem  Blender ãŒè‡ªå‹•ã§è¦‹ã¤ã‹ã‚‰ãªã„ã¨ãã ã‘ã€ä¸‹ã®è¨­å®šè¡Œã‚’æ›¸ãæ›ãˆã¦ãã ã•ã„ã€‚
-rem  Blender ã¯æ¬¡ã®é †ã§æŽ¢ã—ã¾ã™ã€‚
-rem    1. ä¸‹ã®è¨­å®šè¡Œ  2. ç’°å¢ƒå¤‰æ•° BLENDER_EXE  3. Program Files ã® Blender Foundation ã®ä¸‹(ä¸€ç•ªæ–°ã—ã„ç‰ˆ)
-rem    4. Steam ã®æ¨™æº–ã®å ´æ‰€  5. PATH
-rem  (3 ã¯ã€ãƒ•ã‚©ãƒ«ãƒ€åã®ä¸¦ã³é †ã§ä¸€ç•ªå¾Œã‚ã®ã‚‚ã®ã‚’ä½¿ã„ã¾ã™ã€‚ä¾‹ãˆã° Blender 4.2 ã¨ Blender 5.0 ãªã‚‰ 5.0)
-rem  è¨­å®šã®ä¾‹(set ã®è¡Œã® = ã®ã‚ã¨ã«ã€blender.exe ãŒã‚ã‚‹ãƒ•ã‚©ãƒ«ãƒ€ã‹ blender.exe ãã®ã‚‚ã®ã‚’æ›¸ã)
+rem  Blender ‚ªŽ©“®‚ÅŒ©‚Â‚©‚ç‚È‚¢‚Æ‚«‚¾‚¯A‰º‚ÌÝ’ès‚ð‘‚«Š·‚¦‚Ä‚­‚¾‚³‚¢B
+rem  Blender ‚ÍŽŸ‚Ì‡‚Å’T‚µ‚Ü‚·B
+rem    1. ‰º‚ÌÝ’ès  2. ŠÂ‹«•Ï” BLENDER_EXE  3. Program Files ‚Ì Blender Foundation ‚Ì‰º(ˆê”ÔV‚µ‚¢”Å)
+rem    4. Steam ‚Ì•W€‚ÌêŠ  5. PATH
+rem  (3 ‚ÍAƒtƒHƒ‹ƒ_–¼‚Ì•À‚Ñ‡‚Åˆê”ÔŒã‚ë‚Ì‚à‚Ì‚ðŽg‚¢‚Ü‚·B—á‚¦‚Î Blender 4.2 ‚Æ Blender 5.0 ‚È‚ç 5.0)
+rem  Ý’è‚Ì—á(set ‚Ìs‚Ì = ‚Ì‚ ‚Æ‚ÉAblender.exe ‚ª‚ ‚éƒtƒHƒ‹ƒ_‚© blender.exe ‚»‚Ì‚à‚Ì‚ð‘‚­)
 rem    set "BLENDER_SETTING=C:\Program Files\Blender Foundation\Blender 4.2"
-rem  æ—¥æœ¬èªžã‚’å«ã‚€å ´æ‰€ã‚’æ›¸ã„ãŸã¨ãã¯ã€ã“ã®ãƒ•ã‚¡ã‚¤ãƒ«ã‚’ UTF-8 ã§ä¿å­˜ã—ã¦ãã ã•ã„ã€‚
+rem  ‚±‚Ìƒtƒ@ƒCƒ‹‚Í Shift_JIS(ƒƒ‚’ ‚Ì•\Ž¦‚Å‚Í ANSI)‚Å•Û‘¶‚µ‚Ä‚ ‚è‚Ü‚·Bƒƒ‚’ ‚Å‘‚«Š·‚¦‚½‚çA
+rem  •¶ŽšƒR[ƒh‚Í•Ï‚¦‚¸‚É(ANSI ‚Ì‚Ü‚Ü)ã‘‚«•Û‘¶‚µ‚Ä‚­‚¾‚³‚¢BUTF-8 ‚Å•Û‘¶‚·‚é‚Æ“®‚©‚È‚­‚È‚è‚Ü‚·B
 set "BLENDER_SETTING="
 rem
-rem  å¤‰æ›ã®ã‚ªãƒ—ã‚·ãƒ§ãƒ³(ä¸Šç´šè€…å‘ã‘ã€‚ã¯ã˜ã‚ã«èª­ã‚“ã§ã­.txt ã‚’å‚ç…§)
-rem    ä¾‹  set "EXTRA_OPTIONS=--include-hidden --split auto"
+rem  •ÏŠ·‚ÌƒIƒvƒVƒ‡ƒ“(ã‹‰ŽÒŒü‚¯B‚Í‚¶‚ß‚É“Ç‚ñ‚Å‚Ë.txt ‚ðŽQÆ)
+rem    —á  set "EXTRA_OPTIONS=--include-hidden --split auto"
 set "EXTRA_OPTIONS="
+rem ============================================================================
+rem  •¶ŽšƒR[ƒh‚É‚Â‚¢‚Ä(ì‚élŒü‚¯)
+rem    “ú–{Œê”Å Windows ‚Ì cmd ‚ÍAUTF-8 ‚Å•Û‘¶‚µ‚½ .bat ‚ð chcp 65001 ‚Å“Ç‚Ü‚¹‚é‚ÆA“ú–{Œê‚ðŠÜ‚Þs‚Ì
+rem    ’·‚³‚ð”‚¦ˆá‚¦‚ÄAs‚Ì“r’†‚ð–½—ß‚Æ‚µ‚ÄŽÀs‚µ‚Ä‚µ‚Ü‚¤B‚»‚Ì‚½‚ßA‚±‚Ìƒtƒ@ƒCƒ‹‚Í Shift_JIS ‚Å•Û‘¶‚µA
+rem    ã‚Ì chcp 932 ‚Å“ú–{Œê‚Ìs‚ð³‚µ‚­“Ç‚Ü‚¹‚éBBlender ‚ð“®‚©‚·’¼‘O‚É chcp 65001 ‚É‚µ‚ÄABlender ‚Ì
+rem    o—Í‚Ì“ú–{Œê(ƒtƒ@ƒCƒ‹‚ÌêŠ‚È‚Ç)‚ª‰»‚¯‚È‚¢‚æ‚¤‚É‚·‚éBØ‚è‘Ö‚¦‚½Œã‚Ìs‚Í‰p”Žš(ASCII)‚¾‚¯‚Å‘‚­B
+rem    •¶ŽšƒR[ƒh‚ðØ‚è‘Ö‚¦‚é‚Æ‘‹‚Ì•\Ž¦‚ªÁ‚¦‚é‚Ì‚ÅAØ‚è‘Ö‚¦‚é‚Ì‚Í‰½‚à•\Ž¦‚µ‚Ä‚¢‚È‚¢‚Æ‚«‚¾‚¯‚É‚·‚éB
 rem ============================================================================
 set "S2P_RC=0"
 set "BL="
 set "BATCH=%~dp0stage2pmx\batch.py"
 
-rem ---- å¼•æ•°(ãƒ‰ãƒ­ãƒƒãƒ—ã•ã‚ŒãŸãƒ•ã‚¡ã‚¤ãƒ«)ã®ç¢ºèª ------------------------------------
-rem  ãƒ•ã‚¡ã‚¤ãƒ«åã¯ cmd ã«è§£é‡ˆã•ã›ãšã€ãã®ã¾ã¾ batch.py ã«æ¸¡ã™(åŠè§’ã®æ‹¬å¼§ãªã©ã§å£Šã‚Œãªã„ã‚ˆã†ã«)ã€‚
-rem  ãã®ãŸã‚ã€ãƒ•ã‚¡ã‚¤ãƒ«åã®ä¸€è¦§ã¯ã€ã“ã®ãƒ•ã‚¡ã‚¤ãƒ«ã®ä¸­ã§1å›žã ã‘ã€ãƒ–ãƒ­ãƒƒã‚¯ã®å¤–ã§ä½¿ã†ã€‚
+rem ---- ˆø”(ƒhƒƒbƒv‚³‚ê‚½ƒtƒ@ƒCƒ‹)‚ÌŠm”F ------------------------------------
+rem  ƒtƒ@ƒCƒ‹–¼‚Í cmd ‚É‰ðŽß‚³‚¹‚¸A‚»‚Ì‚Ü‚Ü batch.py ‚É“n‚·(”¼Šp‚ÌŠ‡ŒÊ‚È‚Ç‚Å‰ó‚ê‚È‚¢‚æ‚¤‚É)B
+rem  ‚»‚Ì‚½‚ßAƒtƒ@ƒCƒ‹–¼‚Ìˆê——‚ÍA‚±‚Ìƒtƒ@ƒCƒ‹‚Ì’†‚Å1‰ñ‚¾‚¯AƒuƒƒbƒN‚ÌŠO‚ÅŽg‚¤B
 if "%~1"=="" (
   echo.
-  echo .blend ãƒ•ã‚¡ã‚¤ãƒ«ã‚’ã€ã“ã® PMXå¤‰æ›.bat ã®ã‚¢ã‚¤ã‚³ãƒ³ã«ãƒ‰ãƒ©ãƒƒã‚°ï¼†ãƒ‰ãƒ­ãƒƒãƒ—ã—ã¦ãã ã•ã„ã€‚
-  echo ãƒ€ãƒ–ãƒ«ã‚¯ãƒªãƒƒã‚¯ã ã‘ã§ã¯å‹•ãã¾ã›ã‚“ã€‚è¤‡æ•°ã®ãƒ•ã‚¡ã‚¤ãƒ«ã‚’ä¸€åº¦ã«ãƒ‰ãƒ­ãƒƒãƒ—ã—ã¦ã‚‚æ§‹ã„ã¾ã›ã‚“ã€‚
+  echo .blend ƒtƒ@ƒCƒ‹‚ðA‚±‚Ì PMX•ÏŠ·.bat ‚ÌƒAƒCƒRƒ“‚Éƒhƒ‰ƒbƒO•ƒhƒƒbƒv‚µ‚Ä‚­‚¾‚³‚¢B
+  echo ƒ_ƒuƒ‹ƒNƒŠƒbƒN‚¾‚¯‚Å‚Í“®‚«‚Ü‚¹‚ñB•¡”‚Ìƒtƒ@ƒCƒ‹‚ðˆê“x‚Éƒhƒƒbƒv‚µ‚Ä‚à\‚¢‚Ü‚¹‚ñB
   set "S2P_RC=2"
 )
 
-rem ---- å¤‰æ›ç”¨ãƒ‘ãƒƒã‚±ãƒ¼ã‚¸ã®ç¢ºèª --------------------------------------------------
+rem ---- •ÏŠ·—pƒpƒbƒP[ƒW‚ÌŠm”F --------------------------------------------------
 if "%S2P_RC%"=="0" if not exist "%BATCH%" (
   echo.
-  echo stage2pmx ãƒ•ã‚©ãƒ«ãƒ€ãŒè¦‹ã¤ã‹ã‚Šã¾ã›ã‚“: "%~dp0stage2pmx"
-  echo ã“ã® PMXå¤‰æ›.bat ã¯ã€åŒã˜ãƒ•ã‚©ãƒ«ãƒ€ã®ä¸­ã® stage2pmx ãƒ•ã‚©ãƒ«ãƒ€ã‚’ä½¿ã„ã¾ã™ã€‚ãƒ•ã‚©ãƒ«ãƒ€ã”ã¨ç½®ã„ãŸã¾ã¾ã«ã—ã¦ãã ã•ã„ã€‚
+  echo stage2pmx ƒtƒHƒ‹ƒ_‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñ: "%~dp0stage2pmx"
+  echo ‚±‚Ì PMX•ÏŠ·.bat ‚ÍA“¯‚¶ƒtƒHƒ‹ƒ_‚Ì’†‚Ì stage2pmx ƒtƒHƒ‹ƒ_‚ðŽg‚¢‚Ü‚·BƒtƒHƒ‹ƒ_‚²‚Æ’u‚¢‚½‚Ü‚Ü‚É‚µ‚Ä‚­‚¾‚³‚¢B
   set "S2P_RC=2"
 )
 
-rem ---- Blender ã‚’æŽ¢ã™ -----------------------------------------------------------
+rem ---- Blender ‚ð’T‚· -----------------------------------------------------------
 if "%S2P_RC%"=="0" if defined BLENDER_SETTING if exist "%BLENDER_SETTING%\blender.exe" set "BL=%BLENDER_SETTING%\blender.exe"
 if "%S2P_RC%"=="0" if defined BLENDER_SETTING if not defined BL if exist "%BLENDER_SETTING%" set "BL=%BLENDER_SETTING%"
 if "%S2P_RC%"=="0" if defined BLENDER_SETTING if not defined BL (
   echo.
-  echo ã“ã®ãƒ•ã‚¡ã‚¤ãƒ«ã®è¨­å®šè¡Œ BLENDER_SETTING ã®å ´æ‰€ã« Blender ãŒè¦‹ã¤ã‹ã‚Šã¾ã›ã‚“: "%BLENDER_SETTING%"
-  echo å ´æ‰€ã‚’ç¢ºã‹ã‚ã¦æ›¸ãç›´ã™ã‹ã€è¨­å®šè¡Œã‚’ç©ºã«ã—ã¦ãã ã•ã„ã€‚
+  echo ‚±‚Ìƒtƒ@ƒCƒ‹‚ÌÝ’ès BLENDER_SETTING ‚ÌêŠ‚É Blender ‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñ: "%BLENDER_SETTING%"
+  echo êŠ‚ðŠm‚©‚ß‚Ä‘‚«’¼‚·‚©AÝ’ès‚ð‹ó‚É‚µ‚Ä‚­‚¾‚³‚¢B
   set "S2P_RC=2"
 )
 if "%S2P_RC%"=="0" if not defined BL if defined BLENDER_EXE if exist "%BLENDER_EXE%" set "BL=%BLENDER_EXE%"
@@ -61,14 +70,16 @@ if "%S2P_RC%"=="0" if not defined BL if exist "%ProgramFiles(x86)%\Steam\steamap
 if "%S2P_RC%"=="0" if not defined BL for /f "delims=" %%P in ('where blender.exe 2^>nul') do if not defined BL set "BL=%%P"
 if "%S2P_RC%"=="0" if not defined BL (
   echo.
-  echo Blender ãŒè¦‹ã¤ã‹ã‚Šã¾ã›ã‚“ã€‚
-  echo   ãƒ»Blender ã‚’å…¥ã‚Œã¦ãã ã•ã„ã€‚https://www.blender.org/download/ ã‹ã‚‰ã€‚4.2 ä»¥é™ã€‚
-  echo   ãƒ»ã™ã§ã«åˆ¥ã®å ´æ‰€ã«å…¥ã‚Œã¦ã„ã‚‹ã¨ãã¯ã€ã“ã® PMXå¤‰æ›.bat ã‚’ãƒ¡ãƒ¢å¸³ã§é–‹ãã€
-  echo     å…ˆé ­è¿‘ãã® BLENDER_SETTING ã®è¡Œã« Blender ã®å ´æ‰€ã‚’æ›¸ã„ã¦ãã ã•ã„ã€‚
+  echo Blender ‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñB
+  echo   EBlender ‚ð“ü‚ê‚Ä‚­‚¾‚³‚¢Bhttps://www.blender.org/download/ ‚©‚çB4.2 ˆÈ~B
+  echo   E‚·‚Å‚É•Ê‚ÌêŠ‚É“ü‚ê‚Ä‚¢‚é‚Æ‚«‚ÍA‚±‚Ì PMX•ÏŠ·.bat ‚ðƒƒ‚’ ‚ÅŠJ‚«A
+  echo     æ“ª‹ß‚­‚Ì BLENDER_SETTING ‚Ìs‚É Blender ‚ÌêŠ‚ð‘‚¢‚Ä‚­‚¾‚³‚¢B
   set "S2P_RC=2"
 )
 
-rem ---- å¤‰æ›(1ãƒ•ã‚¡ã‚¤ãƒ«ãšã¤ã®å‡¦ç†ã¨çµæžœã®ã¾ã¨ã‚ã¯ batch.py ãŒè¡Œã†) ---------------
+rem ---- •ÏŠ·(1ƒtƒ@ƒCƒ‹‚¸‚Â‚Ìˆ—‚ÆŒ‹‰Ê‚Ì‚Ü‚Æ‚ß‚Í batch.py ‚ªs‚¤) ---------------
+rem  ‚±‚±‚Å•¶ŽšƒR[ƒh‚ð UTF-8(65001)‚ÉØ‚è‘Ö‚¦‚éB‚±‚Ìs‚æ‚è‰º‚Í‰p”Žš(ASCII)‚¾‚¯‚Å‘‚­‚±‚ÆB
+if "%S2P_RC%"=="0" chcp 65001 >nul
 if "%S2P_RC%"=="0" "%BL%" -b --factory-startup --python-exit-code 1 -P "%BATCH%" -- %EXTRA_OPTIONS% --files %*
 if "%S2P_RC%"=="0" if errorlevel 1 set "S2P_RC=1"
 if "%S2P_RC%"=="0" if not errorlevel 0 set "S2P_RC=1"
