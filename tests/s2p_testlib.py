@@ -3,14 +3,14 @@
 s2p_testlib.py
 --------------
 v0.2 のテスト(check_pmx_v2.py / diff_vs_v01.py / selftest_checker.py)が共有する道具。
-stage2pmx 本体のコードは「担当Aの pmx_reader.py を読み込む」ところ以外では一切使わない。
+stage2pmx 本体のコードは「本体の pmx_reader.py を読み込む」ところ以外では一切使わない。
 
 含むもの:
   Results         … 判定結果の入れ物(PASS/FAIL/WARN/INFO/SKIP)と一覧表示・JSON保存
   parse_pmx_raw   … PMX 2.0 を struct/numpy だけで厳密に読む独立パーサ(ファイルの末尾まで一致するか、
                     UTF-16LE を厳密にデコードできるか、全頂点 BDEF1 か等を見る)。テストの「3人目の読み手」
   load_oracle     … MMD Tools の reader (mmd_tools.core.pmx.load) で読んで、共通形式に直す(オラクル)
-  load_a_reader   … 担当Aの stage2pmx/pmx_reader.py で読んで、共通形式に直す
+  load_a_reader   … 本体の stage2pmx/pmx_reader.py で読んで、共通形式に直す
   compare_models  … 2つの共通形式が一致するか
 """
 
@@ -508,7 +508,7 @@ def load_oracle(path):
 
 
 def _import_a_reader():
-    """担当Aの pmx_reader.py を、stage2pmx/__init__.py(bpyを読む)を通さずに import する"""
+    """本体の pmx_reader.py を、stage2pmx/__init__.py(bpyを読む)を通さずに import する"""
     pkg_name = "_s2p_pmxio"
     if pkg_name not in sys.modules:
         pkg = types.ModuleType(pkg_name)
@@ -522,7 +522,7 @@ def a_reader_available():
 
 
 def load_a_reader(path):
-    """担当Aの reader で読んで共通形式にする。API は『PmxModel(pmx_model.py)を返す関数』と仮定し、
+    """本体の reader で読んで共通形式にする。API は『PmxModel(pmx_model.py)を返す関数』と仮定し、
     関数名は read_pmx / load_pmx / load / read のどれかを探す。"""
     mod = _import_a_reader()
     fn = None

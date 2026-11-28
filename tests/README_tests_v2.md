@@ -34,7 +34,7 @@ S2P_MMD_TOOLS_PATH=~/work/blender_mmd_tools zsh tests/run_tests_v2.sh --quick
 | 層 | 見るもの | どこで |
 |---|---|---|
 | 形式 | PMX 2.0 / UTF-16LE / 追加UV 0 / 全頂点 BDEF1 / インデックスサイズ / ファイル末尾まで一致 / 面・数値・法線 | `check_pmx_v2.py` の S01〜S07 |
-| 読み手の一致 | 独立パーサ(`s2p_testlib.parse_pmx_raw`)・MMD Tools の reader(答え合わせ専用)・担当A の `pmx_reader.load` が同じ値を読む | S13 |
+| 読み手の一致 | 独立パーサ(`s2p_testlib.parse_pmx_raw`)・MMD Tools の reader(答え合わせ専用)・本体の `pmx_reader.load` が同じ値を読む | S13 |
 | 契約 | ボーン名/モーフ名(cp932 で 15 バイト以内・重複なし)、表示枠 Root/表情、テクスチャ(相対・`\` 区切り・実在・MMD で読める拡張子・画像として読める)、面の向き 99% 以上、輪郭線オフ | S08〜S14 |
 | report.json | スキーマ、counts、materials 1対1、alpha_mode と PMX の整合、材質順(不透明→画像の透明→半透明)、パーツ/ボーン/モーフ/頂点の持ち主、excluded、manual | R01〜R05, P01〜P04, X01〜X06 |
 | 中身 | **.blend を depsgraph で直接なめた正解**(`s2p_oracle.py`)と、三角形数・位置・パーツが材質ごと/パーツごとに一致。見えているオブジェクトが全部どこかのパーツに入っている | G01〜G07 |
@@ -74,7 +74,7 @@ S2P_MMD_TOOLS_PATH=~/work/blender_mmd_tools zsh tests/run_tests_v2.sh --quick
 - ドラッグ＆ドロップ版: `check_launchers.py`(`PMX変換.bat` / `PMX変換.command` と同梱コピーの点検。`--no-run` なら Blender を動かさず構造だけ)。
 - 道具: `mutate_package.py`(本体を壊して効き目を確認。1つにつき quick を1回。全部で約 1 時間)/ `static_checks.py` / `selftest_checker.py` / `selftest_diff.py` /
   `test_ui_operator_v2.py` / `test_ui_gui.py`(画面付き)/ `poison/`(毒入り mmd_tools)。
-- 担当A: `test_pmx_io.py`(PMX の writer/reader)。
+- PMX 入出力: `test_pmx_io.py`(本体の writer/reader)。
 - v0.1 時代のもの(`check_pmx.py`, `baseline_mmdtools.py`, `expected.json`, `run_tests.sh`, `test_ui_operator.py`, `oracle_v01/`)は
   v0.1 の記録とオラクルとして残してある(`oracle_v01/` は差分テストの答えとして使う)。
 
@@ -101,5 +101,5 @@ blender -b --factory-startup -P tests/check_pmx_v2.py -- --scene realistic --out
   Windows(Windows 11・日本語ロケール・Blender 5.3.0)では、`run_tests_v2.sh` は zsh 前提なので回しておらず、Blender の中で動く次の4つだけを個別に回した: `make_test_stage.py`、`check_pmx_v2.py`(`PMX変換.bat` の出力。`S2P_NO_ORACLE=1` で 385 項目合格)、`check_launchers.py --no-run`(9 項目合格・zsh の構文検査は SKIP)、`test_ui_operator_v2.py`(44 項目合格・`UI.unwritable` は Windows では SKIP)。
   4.2 と 5.2 で結果が違う所(正常): 文字(テキスト)オブジェクトの PMX 頂点数(角の法線の評価が少し違う)、Voronoi(ボロノイ模様)のベイク画像の中身(Blender 自身の乱数配置が版で違う)、4.2 は画面なし(`-b`)だと `bpy.data.is_dirty` が常に True なので、`test_ui_operator_v2.py` はメモリ上の中身の指紋で「元のファイルを変更扱いにしていない」ことを確かめる。
   プレビュー(EEVEE)は、GPU の無い環境では Workbench に切り替わる(その経路は `S2P_PREVIEW_ENGINES=BOGUS,WORKBENCH` で確かめている。GPU が全く使えない環境での実機確認は未実施)。
-- 担当A の reader は `stage2pmx/pmx_reader.py` の `load(path)`(PmxModel を継承した結果)を呼ぶ前提(`read_pmx`/`load_pmx`/`read` でも可)。
+- 本体の reader は `stage2pmx/pmx_reader.py` の `load(path)`(PmxModel を継承した結果)を呼ぶ前提(`read_pmx`/`load_pmx`/`read` でも可)。
 - 速度の目安(`summarize_tests_v2.py` の `SPEED`): test_stage 20 秒 / realistic 60 秒 / big 60 秒を超えると WARN、その 6/5/10 倍で NG。

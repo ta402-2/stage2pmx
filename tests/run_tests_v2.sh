@@ -20,7 +20,7 @@
 #                      + 初見ステージ3つ(tests/blind/make_shrine.py 神社・make_live.py ライブ会場・make_room.py 教室。各70〜120個の出るべき物。
 #                        パーティクル・GN・コレクションインスタンス・別ファイルからのリンク・プロシージャル材質・カメラ/ライトを含む)
 #   02 判定の判定      selftest_checker.py   判定スクリプト自身が、壊した出力(約70種)を見逃さないか
-#   03 PMX入出力       test_pmx_io.py        担当A の writer/reader のテスト
+#   03 PMX入出力       test_pmx_io.py        本体の writer/reader のテスト
 #   04 v0.1 オラクル   v0.1(MMD Tools 経由・113項目合格済み)で test_stage を変換(差分テストの答え)
 #   05 v0.2 変換+判定  test_stage(既定/隠したもの込み/ボーン・モーフ無し/ベイク無し/sRGB/スケール/コレクション単位)、
 #                      チェックだけ、再実行(同じ出力先へ2回)、既定の出力先、realistic、big(+分割)、変なシーン(edge)
@@ -211,7 +211,7 @@ else
     skip_step oracle_v01_test_stage "S2P_NO_ORACLE=1(v0.1 は MMD Tools 経由なので作れない。v0.1 との差分テストも省く)"
 fi
 
-# --- 03 PMX 入出力(担当A) ----------------------------------------------------------
+# --- 03 PMX 入出力(本体の reader/writer) ----------------------------------------------------------
 if [[ $QUICK -eq 0 ]]; then
     step test_pmx_io "grade:$GRADE/pmx_io.json" blender_clean -P "$SCRIPT_DIR/test_pmx_io.py" -- --out "$GRADE/pmx_io.json" --work "$WORK/pmx_io"
 else

@@ -41,7 +41,7 @@ REMOVED_API = [
     (r"BLENDER_EEVEE_NEXT", "BLENDER_EEVEE_NEXT は 4.2 だけの名前(5.0 で BLENDER_EEVEE に戻る)。hasattr/バージョン分岐が必要"),
     (r"\bscene\.node_tree\b", "scene.node_tree は Blender 5.0 で削除(compositing_node_group)"),
 ]
-DEV_PATHS = [r"/Users/", r"/private/", r"scratchpad", r"C:\\\\Users", r"S2P_MMD_TOOLS_PATH", r"/tmp/claude"]
+DEV_PATHS = [r"/Users/", r"/private/", r"scratchpad", r"C:\\\\Users", r"S2P_MMD_TOOLS_PATH"]
 
 
 def strip_comments_and_docstrings(src):

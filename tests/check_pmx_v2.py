@@ -444,7 +444,7 @@ def check_orientation(C, pf):
 
 
 def check_readers(C, pf):
-    """独立パーサ(raw)・MMD Tools の reader(オラクル)・担当Aの pmx_reader が、同じ値を読むか"""
+    """独立パーサ(raw)・MMD Tools の reader(オラクル)・本体の pmx_reader が、同じ値を読むか"""
     R = C.R
     raw_c = pf.common
     mmd = None
@@ -468,9 +468,9 @@ def check_readers(C, pf):
     try:
         a = TL.load_a_reader(pf.path)
     except Exception as exc:  # noqa: BLE001
-        R.add("S13.a_reader", "FAIL", f"{pf.name}: pmx_reader(担当A)で読めません: {type(exc).__name__}: {exc}", file=pf.name)
+        R.add("S13.a_reader", "FAIL", f"{pf.name}: pmx_reader(本体)で読めません: {type(exc).__name__}: {exc}", file=pf.name)
         return
-    R.add("S13.a_reader", "PASS", f"{pf.name}: pmx_reader(担当A)で読めました", file=pf.name)
+    R.add("S13.a_reader", "PASS", f"{pf.name}: pmx_reader(本体)で読めました", file=pf.name)
     other = mmd if mmd is not None else raw_c
     label = "MMD Tools" if mmd is not None else "独立パーサ"
     diffs = TL.compare_models(a, other)

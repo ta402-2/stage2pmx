@@ -4,7 +4,7 @@ selftest_diff.py  --  差分テスト(diff_vs_v01.py)自身のテスト: 実際�
 
     blender -b --factory-startup -P tests/selftest_diff.py -- <v0.1 の出力フォルダ> <v0.2 の出力フォルダ> <作業フォルダ>
 
-壊し方(担当A の reader/writer で PMX を読み書きして作る。stage2pmx の変換結果そのものは使うだけ):
+壊し方(本体の reader/writer で PMX を読み書きして作る。stage2pmx の変換結果そのものは使うだけ):
   位置をずらす / 面の向きを裏返す / 半透明を不透明にする / 片面を両面にする / 輪郭線をオンにする / UV を2倍にする /
   画像を真っ黒にする / report の baked フラグを変える / report の材質名を変える
 元のまま(壊さない)では FAIL が 0 であることも確認する。終了コード 0=すべて期待どおり。
