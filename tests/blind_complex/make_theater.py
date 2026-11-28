@@ -288,7 +288,7 @@ BALC_COL = (0.45, 0.10, 0.12)
 def new_mat(name):
     m = bpy.data.materials.new(name)
     try:
-        m.use_nodes = True
+        if hasattr(m, "use_nodes"): m.use_nodes = True   # 6.0 で属性ごと削除予定
     except Exception:
         pass
     return m
@@ -784,7 +784,7 @@ def build():
     # ---- ワールド
     world = bpy.data.worlds.new("World_Theater")
     try:
-        world.use_nodes = True
+        if hasattr(world, "use_nodes"): world.use_nodes = True   # 6.0 で属性ごと削除予定
     except Exception:
         pass
     bgn = world.node_tree.nodes.get("Background")

@@ -90,7 +90,7 @@ def node_tree_of(mat):
         return None
     if _VERSION_5:
         return nt
-    return nt if mat.use_nodes else None
+    return nt if getattr(mat, "use_nodes", True) else None   # use_nodes は 6.0 で削除予定
 
 
 # ノードの名前(英語の表示名)を、初心者に意味が通る日本語つきの名前にする

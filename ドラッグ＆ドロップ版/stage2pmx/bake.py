@@ -325,7 +325,7 @@ def _neutralize_hair_info(mat, hair):
 def _make_dummy_material():
     m = bpy.data.materials.new("s2p_dummy_material")
     try:
-        m.use_nodes = True
+        setattr(m, "use_nodes", True)   # 4.2 では必要。5.0 以降は常にノード、6.0 で属性ごと削除予定
     except Exception:  # noqa: BLE001
         pass
     return m

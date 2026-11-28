@@ -174,7 +174,7 @@ def uv2_marker(x, y, w, h):
 
 def new_material(name: str):
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
+    if hasattr(mat, "use_nodes"): mat.use_nodes = True   # 6.0 で属性ごと削除予定
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -234,7 +234,7 @@ def point_at(obj: bpy.types.Object, target: tuple[float, float, float]) -> None:
 def build_environment():
     world = bpy.data.worlds.new("TestWorld")
     bpy.context.scene.world = world
-    world.use_nodes = True
+    if hasattr(world, "use_nodes"): world.use_nodes = True   # 6.0 で属性ごと削除予定
     bg = world.node_tree.nodes.get("Background")
     if bg is not None:
         bg.inputs[0].default_value = (0.55, 0.70, 0.85, 1.0)

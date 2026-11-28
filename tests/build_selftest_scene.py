@@ -47,7 +47,7 @@ def new_object_with_mesh(name, mesh_add_op, location):
 # A: SIMPLE_IMAGE マテリアル(Image Texture -> Base Color 直結)
 a = new_object_with_mesh("A_simple_image", bpy.ops.mesh.primitive_plane_add, (0, 0, 0))
 mat_a = bpy.data.materials.new("M_simple_image")
-mat_a.use_nodes = True
+if hasattr(mat_a, "use_nodes"): mat_a.use_nodes = True   # 6.0 で属性ごと削除予定
 nt = mat_a.node_tree
 bsdf = nt.nodes["Principled BSDF"]
 tex = nt.nodes.new("ShaderNodeTexImage")
@@ -58,14 +58,14 @@ a.data.materials.append(mat_a)
 # B: FLAT マテリアル(Base Colorに何も繋がず既定値の色を使う)
 b = new_object_with_mesh("B_flat", bpy.ops.mesh.primitive_plane_add, (3, 0, 0))
 mat_b = bpy.data.materials.new("M_flat")
-mat_b.use_nodes = True
+if hasattr(mat_b, "use_nodes"): mat_b.use_nodes = True   # 6.0 で属性ごと削除予定
 mat_b.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.9, 0.2, 0.2, 1.0)
 b.data.materials.append(mat_b)
 
 # C: COMPLEX マテリアル(ノイズ+カラーランプ -> ベイクが必要)
 c = new_object_with_mesh("C_complex", bpy.ops.mesh.primitive_uv_sphere_add, (6, 0, 0))
 mat_c = bpy.data.materials.new("M_complex")
-mat_c.use_nodes = True
+if hasattr(mat_c, "use_nodes"): mat_c.use_nodes = True   # 6.0 で属性ごと削除予定
 nt_c = mat_c.node_tree
 bsdf_c = nt_c.nodes["Principled BSDF"]
 noise = nt_c.nodes.new("ShaderNodeTexNoise")
@@ -77,7 +77,7 @@ c.data.materials.append(mat_c)
 # D: Mapping ノード経由の SIMPLE_IMAGE (スケール2倍・Z回転あり)
 d = new_object_with_mesh("D_mapped_image", bpy.ops.mesh.primitive_plane_add, (0, 3, 0))
 mat_d = bpy.data.materials.new("M_mapped_image")
-mat_d.use_nodes = True
+if hasattr(mat_d, "use_nodes"): mat_d.use_nodes = True   # 6.0 で属性ごと削除予定
 nt_d = mat_d.node_tree
 bsdf_d = nt_d.nodes["Principled BSDF"]
 texcoord = nt_d.nodes.new("ShaderNodeTexCoord")
@@ -95,7 +95,7 @@ d.data.materials.append(mat_d)
 # E: 半透明(Alpha=0.4)
 e = new_object_with_mesh("E_translucent", bpy.ops.mesh.primitive_plane_add, (3, 3, 0))
 mat_e = bpy.data.materials.new("M_translucent")
-mat_e.use_nodes = True
+if hasattr(mat_e, "use_nodes"): mat_e.use_nodes = True   # 6.0 で属性ごと削除予定
 bsdf_e = mat_e.node_tree.nodes["Principled BSDF"]
 bsdf_e.inputs["Base Color"].default_value = (0.2, 0.4, 0.9, 1.0)
 bsdf_e.inputs["Alpha"].default_value = 0.4
@@ -114,14 +114,14 @@ spline.points[2].co = (8, 3, 0, 1)
 f = bpy.data.objects.new("F_curve", curve_data)
 bpy.context.scene.collection.objects.link(f)
 mat_f = bpy.data.materials.new("M_curve")
-mat_f.use_nodes = True
+if hasattr(mat_f, "use_nodes"): mat_f.use_nodes = True   # 6.0 で属性ごと削除予定
 mat_f.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.3, 0.9, 0.3, 1.0)
 f.data.materials.append(mat_f)
 
 # G: 非表示(モニタアイコン)のオブジェクト -> 既定では除外されるはず
 g = new_object_with_mesh("G_hidden", bpy.ops.mesh.primitive_cube_add, (0, 6, 0))
 mat_g = bpy.data.materials.new("M_hidden")
-mat_g.use_nodes = True
+if hasattr(mat_g, "use_nodes"): mat_g.use_nodes = True   # 6.0 で属性ごと削除予定
 mat_g.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.5, 0.5, 0.9, 1.0)
 g.data.materials.append(mat_g)
 g.hide_viewport = True
@@ -130,7 +130,7 @@ g.hide_viewport = True
 h = new_object_with_mesh("H_negative_scale", bpy.ops.mesh.primitive_cube_add, (-3, 6, 0))
 h.scale.x = -1.0
 mat_h = bpy.data.materials.new("M_negative_scale")
-mat_h.use_nodes = True
+if hasattr(mat_h, "use_nodes"): mat_h.use_nodes = True   # 6.0 で属性ごと削除予定
 mat_h.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.9, 0.9, 0.2, 1.0)
 h.data.materials.append(mat_h)
 
@@ -140,7 +140,7 @@ missing_img = bpy.data.images.new("missing_tex", 4, 4)
 missing_img.filepath = "//does_not_exist/missing.png"
 missing_img.source = "FILE"
 mat_i = bpy.data.materials.new("M_missing_image")
-mat_i.use_nodes = True
+if hasattr(mat_i, "use_nodes"): mat_i.use_nodes = True   # 6.0 で属性ごと削除予定
 nt_i = mat_i.node_tree
 tex_i = nt_i.nodes.new("ShaderNodeTexImage")
 tex_i.image = missing_img

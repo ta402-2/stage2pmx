@@ -94,7 +94,7 @@ def plane(name, size=2.0):
 
 def mat_nodes(name):
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
+    if hasattr(mat, "use_nodes"): mat.use_nodes = True   # 6.0 で属性ごと削除予定
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")

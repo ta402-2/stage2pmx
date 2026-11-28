@@ -365,7 +365,7 @@ def load_img(fname, colorspace=None, alpha_mode=None):
 def new_mat(name):
     m = bpy.data.materials.new(name)
     if m.node_tree is None:
-        m.use_nodes = True
+        if hasattr(m, "use_nodes"): m.use_nodes = True   # 6.0 で属性ごと削除予定
     nt = m.node_tree
     nt.nodes.clear()
     out = nt.nodes.new('ShaderNodeOutputMaterial')
@@ -2012,7 +2012,7 @@ def build(scene, vl):
     m_old = bpy.data.materials.new('Legacy_NoNodes')
     legacy_nonodes = False
     if not IS5:
-        m_old.use_nodes = False
+        if hasattr(m_old, "use_nodes"): m_old.use_nodes = False   # 6.0 で属性ごと削除予定
         m_old.diffuse_color = lin4(rgb8(200, 150, 50))
         legacy_nonodes = True
     else:
@@ -2222,7 +2222,7 @@ def build(scene, vl):
     # ================= 世界・レンダー設定 =================
     world = bpy.data.worlds.new('Sky_World')
     if world.node_tree is None:
-        world.use_nodes = True
+        if hasattr(world, "use_nodes"): world.use_nodes = True   # 6.0 で属性ごと削除予定
     bgn = world.node_tree.nodes.get('Background')
     if bgn is not None:
         bgn.inputs['Color'].default_value = (0.45, 0.58, 0.78, 1.0)

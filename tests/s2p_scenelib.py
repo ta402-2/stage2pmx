@@ -211,7 +211,7 @@ def add_vertex_color(me, name, fn, float_color=True):
 
 def _mat_base(name):
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
+    if hasattr(mat, "use_nodes"): mat.use_nodes = True   # 6.0 で属性ごと削除予定
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -265,7 +265,7 @@ def mat_flat(name, color, roughness=0.5, metallic=0.0, alpha=1.0, emission=None,
 def mat_emission_flat(name, color, strength=5.0):
     """Emission シェーダー直結(Principled ではない構成)"""
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
+    if hasattr(mat, "use_nodes"): mat.use_nodes = True   # 6.0 で属性ごと削除予定
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -336,7 +336,7 @@ def mat_image(name, image, roughness=0.5, metallic=0.0, mapping=None, uv_map=Non
 def mat_emission_image(name, image, strength=2.0):
     """Emission シェーダーの Color に画像(LEDスクリーン)"""
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
+    if hasattr(mat, "use_nodes"): mat.use_nodes = True   # 6.0 で属性ごと削除予定
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")

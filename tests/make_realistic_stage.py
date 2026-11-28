@@ -355,7 +355,7 @@ def main():
     # 内側のパネル(透過の前後関係が崩れやすい: 手前と奥に半透明を重ねる)
     L.add_obj("Glass_Back_Panel", L.mesh_from_bm("GlassBack", L.bm_cube((6.0, 0.05, 2.5), (0, 0, 1.25))), c_glass, loc=(0, -6.4, 0.3), materials=[m_glass])
     m_haze = bpy.data.materials.new("Haze_Mixed")
-    m_haze.use_nodes = True
+    if hasattr(m_haze, "use_nodes"): m_haze.use_nodes = True   # 6.0 で属性ごと削除予定
     nt = m_haze.node_tree
     nt.nodes.clear()
     o_ = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -654,7 +654,7 @@ def main():
     M["not_geometry"] += [cam.name, sun.name]
     w = bpy.data.worlds.new("TestWorld")
     bpy.context.scene.world = w
-    w.use_nodes = True
+    if hasattr(w, "use_nodes"): w.use_nodes = True   # 6.0 で属性ごと削除予定
 
     # ---------------- ビューレイヤーの設定 ----------------
     vl = bpy.context.view_layer

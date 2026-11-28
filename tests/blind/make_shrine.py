@@ -240,7 +240,7 @@ MAT_APP = {}   # マテリアル名 -> appearance dict
 def new_mat(name):
     m = bpy.data.materials.new(name)
     try:
-        m.use_nodes = True
+        if hasattr(m, "use_nodes"): m.use_nodes = True   # 6.0 で属性ごと削除予定
     except Exception:
         pass
     nt = m.node_tree
@@ -1397,7 +1397,7 @@ reg(guide_area, "ステージ範囲のガイド(ワイヤー表示の平面)。�
 world = bpy.data.worlds[0] if bpy.data.worlds else bpy.data.worlds.new("World")
 scene.world = world
 try:
-    world.use_nodes = True
+    if hasattr(world, "use_nodes"): world.use_nodes = True   # 6.0 で属性ごと削除予定
 except Exception:
     pass
 wn = world.node_tree

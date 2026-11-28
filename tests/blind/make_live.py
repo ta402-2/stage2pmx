@@ -354,7 +354,7 @@ def rgba(c):
 
 def mat_new(name):
     m = bpy.data.materials.new(name)
-    m.use_nodes = True
+    if hasattr(m, "use_nodes"): m.use_nodes = True   # 6.0 で属性ごと削除予定
     return m
 
 
@@ -1543,7 +1543,7 @@ def build_stage():
             r['obj'].hide_set(True)
 
     world = bpy.data.worlds.new("World")
-    world.use_nodes = True
+    if hasattr(world, "use_nodes"): world.use_nodes = True   # 6.0 で属性ごと削除予定
     bgn = world.node_tree.nodes.get("Background")
     if bgn:
         bgn.inputs[0].default_value = (0.03, 0.032, 0.05, 1.0)

@@ -420,7 +420,7 @@ MATS = {}
 
 def _principled(mat):
     try:
-        mat.use_nodes = True
+        if hasattr(mat, "use_nodes"): mat.use_nodes = True   # 6.0 で属性ごと削除予定
     except Exception:
         pass
     nt = mat.node_tree
@@ -524,7 +524,7 @@ def mat_emission_node(name, srgb, strength):
         return MATS[name]
     m = bpy.data.materials.new(name)
     try:
-        m.use_nodes = True
+        if hasattr(m, "use_nodes"): m.use_nodes = True   # 6.0 で属性ごと削除予定
     except Exception:
         pass
     nt = m.node_tree
@@ -1518,7 +1518,7 @@ def build_room():
     w = bpy.data.worlds.new('World')
     sc.world = w
     try:
-        w.use_nodes = True
+        if hasattr(w, "use_nodes"): w.use_nodes = True   # 6.0 で属性ごと削除予定
     except Exception:
         pass
     if w.node_tree is not None:
