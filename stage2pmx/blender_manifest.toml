@@ -1,11 +1,12 @@
 schema_version = "1.0.0"
 
 id = "stage2pmx"
-version = "0.2.0"
+version = "0.2.1"
 name = "Stage to PMX"
-tagline = "MMD Toolsなしで、Blenderのステージをボタン1つでPMXにする"
+tagline = "Export an MMD stage to PMX in one click without MMD Tools"
 maintainer = "ta402-2"
 website = "https://github.com/ta402-2/stage2pmx"
+support = "https://github.com/ta402-2/stage2pmx/issues"
 type = "add-on"
 
 tags = ["Import-Export", "Mesh"]
@@ -15,9 +16,12 @@ blender_version_min = "4.2.0"
 license = [
     "SPDX:GPL-3.0-or-later",
 ]
+copyright = [
+    "2026 ta402-2",
+]
 
 [permissions]
-files = "PMX・テクスチャ・レポートを出力フォルダに書き出します"
+files = "Write PMX, textures and reports to the output folder"
 
 [build]
 paths_exclude_pattern = [

@@ -14,7 +14,7 @@ Blender で作った MMD 用ステージ(`.blend`)を、**ボタン1つ(また�
 
 ## インストール
 
-1. Blender に入れる ZIP(`stage2pmx-0.2.0.zip`)を、このリポジトリの [**Releases**](https://github.com/ta402-2/stage2pmx/releases) からダウンロードします。Blender を開かずに使うドラッグ＆ドロップ版(`stage2pmx-dragdrop-0.2.0.zip`)も同じ場所にあります。
+1. Blender に入れる ZIP(`stage2pmx-0.2.1.zip`)を、このリポジトリの [**Releases**](https://github.com/ta402-2/stage2pmx/releases) からダウンロードします。Blender を開かずに使うドラッグ＆ドロップ版(`stage2pmx-dragdrop-0.2.1.zip`)も同じ場所にあります。
 2. Blender の「編集」→「プリファレンス」→「拡張機能」(「アドオン」のタブでも同じ)を開き、右上の「∨」→「ディスクからインストール」で ZIP を選びます(解凍しないでそのまま)。
 3. 一覧の「Stage to PMX」にチェックが入っていれば有効です。
 

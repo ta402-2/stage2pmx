@@ -505,7 +505,7 @@ def check_report_basic(C):
     R.check("R01.schema", not probs, "report.json: 必須項目が全部ある", "report.json: " + "; ".join(probs[:8]))
     if probs:
         return False
-    R.check("R01.version", rep["version"] == "0.2.0", "version = 0.2.0", f"version が 0.2.0 ではない: {rep['version']!r}")
+    R.check("R01.version", rep["version"] == "0.2.1", "version = 0.2.1", f"version が 0.2.1 ではない: {rep['version']!r}")
     R.check("R01.ok", rep["ok"] is True and rep["mode"] == "convert", "ok=true / mode=convert", f"ok={rep['ok']} mode={rep['mode']}")
     rb = rep["readback"]
     R.check("R01.readback", rb.get("ok") is True and not rb.get("problems"), "読み戻し検証(readback)は問題なし",

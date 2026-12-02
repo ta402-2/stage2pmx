@@ -9,7 +9,7 @@ options.py
 from dataclasses import dataclass, field, asdict
 from typing import Optional
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 MAX_BAKE_SIZE = 4096
 
 

@@ -11,7 +11,7 @@ static_checks.py  --  stage2pmx パッケージのソースを「動かさずに
                   type 文など)が無い。Blender 4.2 は Python 3.11
   S04 古い/消えたAPI  Blender 4.1 以降で消えた API(use_auto_smooth, calc_normals_split など)の使用
   S05 開発者のパス  /Users/… や scratchpad など、開発環境の絶対パスの埋め込み
-  S06 バージョン  blender_manifest.toml / options.VERSION / bl_info が 0.2.0 でそろっている
+  S06 バージョン  blender_manifest.toml / options.VERSION / bl_info が 0.2.1 でそろっている
   S07 拡張機能    blender_manifest.toml の必須項目と、blender --command extension validate の結果
   S08 ランチャー  旧 tools/ が残っていない(.bat/.command の点検は check_launchers.py)
 """
@@ -122,7 +122,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pkg")
     ap.add_argument("--grade", default=None)
-    ap.add_argument("--version", default="0.2.0")
+    ap.add_argument("--version", default="0.2.1")
     a = ap.parse_args(rest)
     pkg = os.path.abspath(a.pkg)
     R = TL.Results("static_checks")

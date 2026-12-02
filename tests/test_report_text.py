@@ -71,7 +71,7 @@ def main():
 
     # --- 2./4. 並び順と、手作業の取りこぼしが無いこと ---------------------------------------
     base = {
-        "version": "0.2.0", "ok": True, "mode": "convert", "blend": "/x/a.blend", "out_dir": "/x/a_PMX", "pmx_files": ["a.pmx"],
+        "version": "0.2.1", "ok": True, "mode": "convert", "blend": "/x/a.blend", "out_dir": "/x/a_PMX", "pmx_files": ["a.pmx"],
         "elapsed_sec": 1.0, "counts": {"vertices": 1, "faces": 1, "materials": 1, "textures": 0, "bones": 1, "morphs": 0},
         "parts": [], "materials": [], "excluded": [],
         "auto_fixed": list(many), "warnings": ["『W』には UV マップがありません。"],

@@ -11,3 +11,5 @@ __pycache__/
 *.pyc
 .DS_Store
 *.blend1
+# 公式 Extensions への提出用(手元だけ)
+/提出用_公式Extensions/

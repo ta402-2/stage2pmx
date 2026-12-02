@@ -37,7 +37,7 @@ from . import report
 bl_info = {
     "name": "Stage to PMX",
     "author": "ta402-2",
-    "version": (0, 2, 0),
+    "version": (0, 2, 1),
     "blender": (4, 2, 0),
     "location": "3Dビュー > サイドバー > Stage→PMX",
     "description": "MMD用ステージ(.blend)を、MMD Toolsなしでボタン1つでPMXに変換します",
