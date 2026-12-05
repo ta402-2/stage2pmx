@@ -120,6 +120,7 @@ Blender で作った MMD 用ステージ(.blend)を、**ボタン1つで PMX に
 |---|---|
 | 隠したものも含める | 【おすすめ: オフ】隠している・レンダー無効・ビューレイヤー除外のものも変換する |
 | 模様をベイクする / ベイクの画像サイズ(px) | 【おすすめ: オン】画像1枚で表せない材質を、ベイク(模様を画像にする処理)で画像にする。オフなら単色(灰色)になる。サイズは 1024 が標準(最大 4096。大きいほどメモリを使う) |
+| ベイクの細かさ(cm/px) | 【おすすめ: 1.0】大きいオブジェクト(広い床・長い壁)ほどベイク画像を自動で大きくして(上限 4096px)、1px がこの長さ以下になるようにします。小さくすると細かいが画像が大きい。0 で自動調整なし |
 | 光と影もベイクする(実験的) | 【おすすめ: オフ】Blender の光と影も模様に入れる。MMD 側の光と二重になるので通常はオフ |
 | パーツごとにボーンを作る / 「非表示」モーフを作る | 【おすすめ: オン】MMD でパーツを動かす・消すための仕組み。モーフをオンにすると材質もパーツごとに分かれる(材質が増える) |
 | パーツのまとめ方 | 自動(100 超でコレクション単位。レポートに出ます)/ オブジェクト単位 / コレクション単位 |
@@ -167,7 +168,7 @@ PMX にはノーマルマップ・粗さ・金属感・発光・屈折・影の�
 
 ```
 blender -b <file.blend> --python-exit-code 1 -P <PKG>/cli.py -- [オプション]
-  --out DIR  --check-only  --include-hidden  --no-bake  --bake-size N  --bake-lighting
+  --out DIR  --check-only  --include-hidden  --no-bake  --bake-size N  --bake-detail CM  --bake-lighting
   --no-part-bones  --no-part-morphs  --part-group auto|object|collection
   --split none|auto  --split-max N  --scale S  --no-preview  --model-name NAME  --flat-linear  --run-id ID
 ```

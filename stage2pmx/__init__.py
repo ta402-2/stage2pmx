@@ -75,9 +75,16 @@ class STAGE2PMX_Settings(bpy.types.PropertyGroup):
     )
     bake_size: bpy.props.IntProperty(
         name="ベイクの画像サイズ(px)",
-        description="ベイクで作る画像の大きさ(px)。1024=標準 / 2048=細かい(メモリを多く使います) / 512=軽くて速い。"
-                    "MMD は 4096 を超える画像を読めません",
+        description="小さい物のベイク画像の大きさ(px)。大きい物は『ベイクの細かさ』に応じて自動で大きくなります(上限 4096)。"
+                    "1024=標準 / 512=軽くて速い(重いときは『ベイクの細かさ』も 0 に)。MMD は 4096 を超える画像を読めません",
         default=1024, min=64, max=4096, soft_max=2048,
+    )
+    bake_detail: bpy.props.FloatProperty(
+        name="ベイクの細かさ(cm/px)",
+        description="【おすすめ: 1.0】大きいオブジェクトほどベイク画像を自動で大きくして(上限 4096px)、画像の 1px がこの長さ(cm)以下になるようにします。"
+                    "広い床や長い壁の模様がぼやけるのを防ぎます。数字を小さくすると細かくなりますが画像が大きくなります。"
+                    "0 にすると自動調整をせず、全部『ベイクの画像サイズ』になります",
+        default=1.0, min=0.0, max=20.0, soft_max=5.0, step=10, precision=1,
     )
     bake_lighting: bpy.props.BoolProperty(
         name="光と影もベイクする(実験的)",
@@ -321,6 +328,7 @@ def _build_command(settings, tmp_blend, out_dir, mode, run_id):
     cli = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cli.py")
     cmd = [bpy.app.binary_path, "-b", tmp_blend, "--factory-startup", "--python-exit-code", "1", "-P", cli, "--",
            "--out", out_dir, "--scale", str(settings.scale), "--bake-size", str(settings.bake_size),
+           "--bake-detail", str(settings.bake_detail),
            "--part-group", settings.part_group, "--split", settings.split, "--split-max", str(settings.split_max),
            "--run-id", run_id]
     if bpy.data.filepath:
@@ -705,6 +713,9 @@ class STAGE2PMX_PT_panel(bpy.types.Panel):
             r = box.row()
             r.enabled = s.bake
             r.prop(s, "bake_size")
+            r = box.row()
+            r.enabled = s.bake
+            r.prop(s, "bake_detail")
             r = box.row()
             r.enabled = s.bake
             r.prop(s, "bake_lighting")

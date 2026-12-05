@@ -81,6 +81,9 @@ class BakeResult:
         self.uv_created = False
         self.has_alpha = False
         self.message = ""
+        self.size = 0                # 実際に焼いた画像の一辺(px)
+        self.base_size = 0           # 設定の bake_size
+        self.extent_m = 0.0          # この材質の面が占める大きさ(ワールド座標で一番長い辺、m)
 
 
 class _Target:
@@ -95,6 +98,8 @@ class _Target:
         self.want_alpha = False
         self.color_hook = None
         self.alpha_hook = None
+        self.size = 0
+        self.extent_m = 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -366,6 +371,36 @@ def _run_bake(btype, margin_px, pass_filter=None):
         bpy.ops.object.bake(**kwargs)
 
 
+def _target_extent_m(geom, slots):
+    """その材質の面が占める大きさ(ワールド座標の箱の一番長い辺、m)。インスタンスは最初の置き場所で測る。"""
+    try:
+        sel = np.isin(geom.tri_mat, np.asarray(list(slots), dtype=geom.tri_mat.dtype))
+        if not sel.any():
+            return 0.0
+        vidx = np.unique(geom.loop_vert[geom.tri_loops[sel].ravel()])
+        co = geom.co[vidx].astype(np.float64)
+        fm = getattr(geom, "first_matrix", None)
+        if fm is not None:
+            m4 = np.array([list(map(float, r)) for r in fm], dtype=np.float64)
+            co = co @ m4[:3, :3].T + m4[:3, 3]
+        ext = co.max(axis=0) - co.min(axis=0)
+        return float(ext.max())
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def _auto_bake_size(base, extent_m, detail_cm):
+    """大きい物ほど画像を大きくする(2倍ずつ、上限 MAX_BAKE_SIZE)。1px が detail_cm 以下になる最小の大きさ。detail_cm<=0 なら base のまま。"""
+    from .options import MAX_BAKE_SIZE
+    size = int(base)
+    if detail_cm <= 0 or extent_m <= 0:
+        return size
+    need = extent_m * 100.0 / detail_cm
+    while size < need and size < MAX_BAKE_SIZE:
+        size *= 2
+    return min(size, MAX_BAKE_SIZE)
+
+
 def bake_geometry(context, geom, targets, opts, exporter, notes):
     """geom の COMPLEX 材質をまとめてベイクする。
     targets: [(slot, MatInfo)]。戻り値: {slot: BakeResult}"""
@@ -443,7 +478,8 @@ def bake_geometry(context, geom, targets, opts, exporter, notes):
     temp_images = []
     used_mats = []
     try:
-        size = int(opts.bake_size)
+        base_size = int(opts.bake_size)
+        detail_cm = float(getattr(opts, "bake_detail_cm", 0.0) or 0.0)
 
         # ---- 材質スロットを整える（空きスロットにはダミー材質）----
         # materials.clear() は全ての面の material_index を 0 に戻してしまう(Blender の仕様)ので、先に控えておいて戻す。
@@ -483,20 +519,32 @@ def bake_geometry(context, geom, targets, opts, exporter, notes):
 
         # ---- UV ----
         uv_name, uv_created = _choose_uv(context, ob, me, geom, tlist)
+        # 画像の大きさ: 大きいオブジェクト(広い床・長い壁)ほど大きくする(1px ≈ detail_cm が目安)。小さい物は設定値のまま
+        for t in tlist:
+            t.extent_m = _target_extent_m(geom, t.slots)
+            t.size = _auto_bake_size(base_size, t.extent_m, detail_cm)
+        # メモリの歯止め: 1つの形で同時に作る画像の合計を 4096² の 2 枚分までにする(超えたら大きいものから半分に。設定値より小さくはしない)
+        from .options import MAX_BAKE_SIZE
+        pixel_budget = 2 * MAX_BAKE_SIZE * MAX_BAKE_SIZE
+        while sum(t.size * t.size for t in tlist) > pixel_budget:
+            big = max(tlist, key=lambda t: t.size)
+            if big.size <= base_size:
+                break
+            big.size //= 2
 
         # ---- ターゲット画像 ----
         for t in tlist:
             inf = t.info
             t.want_alpha = inf.needs_alpha_bake
             stem = "%s_%s_baked" % (geom.name, t.src_name)
-            t.img_c = bpy.data.images.new("s2p_" + stem[:40], size, size, alpha=t.want_alpha)
+            t.img_c = bpy.data.images.new("s2p_" + stem[:40], t.size, t.size, alpha=t.want_alpha)
             temp_images.append(t.img_c)
             try:
                 t.img_c.generated_color = (SENTINEL_RGB[0], SENTINEL_RGB[1], SENTINEL_RGB[2], 1.0)
             except Exception:  # noqa: BLE001
                 pass
             if t.want_alpha:
-                t.img_a = bpy.data.images.new("s2p_a_" + stem[:38], size, size, alpha=False)
+                t.img_a = bpy.data.images.new("s2p_a_" + stem[:38], t.size, t.size, alpha=False)
                 t.img_a.colorspace_settings.name = "Non-Color"
                 temp_images.append(t.img_a)
         dummy_img = bpy.data.images.new("s2p_dummy_img", 8, 8)
@@ -512,7 +560,7 @@ def bake_geometry(context, geom, targets, opts, exporter, notes):
             _activate(m, node)
 
         _setup_cycles(scene, BAKE_SAMPLES_EMIT if not opts.bake_lighting else BAKE_SAMPLES_LIGHTING)
-        margin = max(4, size // 128)
+        margin = max(4, max(t.size for t in tlist) // 128)
 
         # ---- 色のベイク ----
         use_lighting = bool(opts.bake_lighting)
@@ -576,10 +624,10 @@ def bake_geometry(context, geom, targets, opts, exporter, notes):
         # ---- 合成して保存 ----
         for t in tlist:
             has_alpha = False
-            buf_c = np.empty(size * size * 4, dtype=np.float32)
+            buf_c = np.empty(t.size * t.size * 4, dtype=np.float32)
             t.img_c.pixels.foreach_get(buf_c)
             if t.want_alpha and t.img_a is not None:
-                buf_a = np.empty(size * size * 4, dtype=np.float32)
+                buf_a = np.empty(t.size * t.size * 4, dtype=np.float32)
                 t.img_a.pixels.foreach_get(buf_a)
                 buf_c[3::4] = buf_a[0::4]
                 del buf_a
@@ -619,6 +667,9 @@ def bake_geometry(context, geom, targets, opts, exporter, notes):
                 r.uv_name = uv_name
                 r.uv_created = uv_created
                 r.has_alpha = has_alpha
+                r.size = t.size
+                r.base_size = base_size
+                r.extent_m = t.extent_m
     except Exception as exc:  # noqa: BLE001
         traceback.print_exc()
         for r in results.values():

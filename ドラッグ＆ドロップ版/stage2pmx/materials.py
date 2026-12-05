@@ -683,6 +683,9 @@ class Resolver:
             budget = bake.BAKE_BUDGET_SEC
         t0 = time.time()
         skipped = []
+        auto_up = []      # 自動で画像を大きくした (オブジェクト名, 材質名, px, 幅m)
+        coarse = []       # 上限でも粗い (オブジェクト名, 材質名, px, 幅m)
+        detail_cm = float(getattr(self.opts, "bake_detail_cm", 0.0) or 0.0)
         # 光と影を焼く(--bake-lighting)ときは光源が要るので、ほかのオブジェクトを外さない
         iso = contextlib.nullcontext() if self.opts.bake_lighting else bake.isolated_scene(self.context)
         with iso:
@@ -698,12 +701,37 @@ class Resolver:
                         skipped.append((g.name, inf.mat.name))
                     continue
                 res = bake.bake_geometry(self.context, g, targets, self.opts, self.exporter, self.notes)
+                inf_by_slot = dict(targets)
                 for slot, br in res.items():
                     self._bake_results[(g.key, slot)] = br
                     if br.ok:
                         self.stats["baked"] += 1
+                        mname = inf_by_slot[slot].mat.name if slot in inf_by_slot else "?"
+                        item = (g.name, mname, int(br.size), float(br.extent_m))
+                        if br.size and br.base_size and br.size > br.base_size and item not in auto_up:
+                            auto_up.append(item)
+                        if detail_cm > 0 and br.size and br.extent_m * 100.0 / br.size > 2.0 * detail_cm and item not in coarse:
+                            coarse.append(item)
                     else:
                         self.stats["bake_failed"] += 1
+        if auto_up:
+            from .options import MAX_BAKE_SIZE
+            items = ["『%s』の材質『%s』→ %dpx(幅 %.0fm)" % (gn, mn, px, ext) for gn, mn, px, ext in auto_up]
+            self.notes.fixed(
+                "大きいオブジェクトの模様がぼやけないよう、ベイク画像を自動で大きくしました(目安 1px ≈ %.1fcm、上限 %dpx): %s%s。"
+                "細かさはサイドバー(Nキー)の『Stage→PMX』→『詳細設定』→『ベイクの細かさ(cm/px)』で変えられます(コマンドラインでは --bake-detail。0 で自動調整なし)"
+                % (detail_cm, MAX_BAKE_SIZE, "、".join(items[:6]), " ほか%d件" % (len(items) - 6) if len(items) > 6 else ""))
+            if len(items) > 6:
+                self.notes.detail("ベイク画像を自動で大きくした材質", items)
+        if coarse:
+            from .options import MAX_BAKE_SIZE
+            items = ["『%s』の材質『%s』(幅 %.0fm → 1px ≈ %.1fcm)" % (gn, mn, ext, ext * 100.0 / px) for gn, mn, px, ext in coarse]
+            self.notes.warn(
+                "次のオブジェクトはとても大きく、ベイク画像を上限の %dpx にしても 1px が %.1fcm より粗いため、MMD で近くから見ると模様がぼやけるかもしれません: %s%s。"
+                "直し方: ①オブジェクトをいくつかに分ける(分けた物ごとに画像ができます) ②模様を画像テクスチャ(Image Texture)にして繰り返し(タイル)で貼る(画像はベイクせずそのままコピーします)"
+                % (MAX_BAKE_SIZE, 2.0 * detail_cm, "、".join(items[:6]), " ほか%d件" % (len(items) - 6) if len(items) > 6 else ""))
+            if len(items) > 6:
+                self.notes.detail("上限の大きさでも模様が粗いオブジェクト", items)
         if skipped:
             mats = sorted({m for _g, m in skipped})
             if len(mats) > 8:
@@ -711,8 +739,8 @@ class Resolver:
             self.notes.need_manual(
                 "ベイク(模様を画像にする作業)の対象が多く、時間の上限(%s)を超えたため、残りの %d 個(オブジェクト×材質)は単色で書き出しています"
                 "(対象の材質: %s%s)。\n"
-                "  直し方: ①サイドバー(Nキー)の『Stage→PMX』タブ →『詳細設定』を開く →『ベイクの画像サイズ(px)』を 256 などに小さくして、もう一度変換する"
-                "(1枚あたりの時間が大きく減ります。コマンドラインでは --bake-size 256)。"
+                "  直し方: ①サイドバー(Nキー)の『Stage→PMX』タブ →『詳細設定』を開く →『ベイクの画像サイズ(px)』を 256 などに小さくし、『ベイクの細かさ(cm/px)』を 0 にして、もう一度変換する"
+                "(大きい物は自動で画像が大きくなるので、細かさも 0 にしないと減りません。1枚あたりの時間が大きく減ります。コマンドラインでは --bake-size 256 --bake-detail 0)。"
                 "②同じ見た目のオブジェクトを『リンク複製』(オブジェクトを選んで Alt+D)で作り直して、メッシュを共有する(同じ形は1回のベイクで済みます)。"
                 "③模様を計算ではなく画像1枚(Image Texture)にしておく(画像ならベイク不要です)。"
                 % (("%d分" % round(budget / 60.0)) if budget >= 90 else ("%d秒" % int(budget)), len(skipped), "、".join(mats[:8]), " ほか%d種類" % (len(mats) - 8) if len(mats) > 8 else "")
@@ -1017,7 +1045,7 @@ class Resolver:
             if br.has_alpha:
                 v.alpha_mode = ALPHA_IMAGE
             self.notes.fixed(
-                "材質『%s』は画像1枚で表せない構成(%s)のため、ベイク(模様を画像にする処理)で %d×%d の画像にしました(光や影は入れていません)" % (v.name, why, self.opts.bake_size, self.opts.bake_size),
+                "材質『%s』は画像1枚で表せない構成(%s)のため、ベイク(模様を画像にする処理)で %d×%d の画像にしました(光や影は入れていません)" % (v.name, why, int(br.size or self.opts.bake_size), int(br.size or self.opts.bake_size)),
                 "材質『%s』は画像1枚で表せない構成(%s)のため、ベイク(模様を画像にする処理)で画像にします" % (v.name, why),
             )
             if br.uv_created:

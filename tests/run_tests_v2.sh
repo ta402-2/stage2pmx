@@ -245,6 +245,11 @@ conv opt_collection "$TS" "$V02/opt_collection" --no-preview --part-group collec
 chk opt_collection test_stage "$V02/opt_collection" "$TS" --options '{"part_group": "collection"}'
 conv opt_bake256 "$TS" "$V02/opt_bake256" --no-preview --bake-size 256
 chk opt_bake256 test_stage "$V02/opt_bake256" "$TS" --options '{"bake_size": 256}'
+# 大きいオブジェクトほどベイク画像を自動で大きくする(--bake-detail)。専用の小さなシーン(床 40m・壁 20m・箱 1m)
+step scene_bake_detail "-" blender_clean -P "$SCRIPT_DIR/make_bake_detail_stage.py" -- "$SCENES/bake_detail"
+conv bake_detail "$SCENES/bake_detail/bake_detail.blend" "$V02/bake_detail" --no-preview
+conv bake_detail0 "$SCENES/bake_detail/bake_detail.blend" "$V02/bake_detail0" --no-preview --bake-detail 0
+step chk_bake_detail "grade:$GRADE/chk_bake_detail.json" blender_clean -P "$SCRIPT_DIR/check_bake_detail.py" -- --out-dir "$V02/bake_detail" --out-dir0 "$V02/bake_detail0" --grade "$GRADE/chk_bake_detail.json"
 conv opt_name "$TS" "$V02/opt_name" --no-preview --model-name "テスト ステージ_01"
 if [[ -f "$V02/opt_name/テスト ステージ_01.pmx" ]]; then
     printf "%-34s ... OK   (--model-name の名前で PMX が出来た)\n" "[opt_name_file]"

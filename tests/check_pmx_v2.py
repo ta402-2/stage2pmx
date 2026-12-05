@@ -120,7 +120,7 @@ class Ctx:
         self.out_dir = ""
         self.files = []          # PmxFile
         self.options = {"scale": 12.5, "part_bones": True, "part_morphs": True, "edge": False, "include_hidden": False,
-                        "bake": True, "bake_size": 1024, "bake_lighting": False, "flat_srgb": True, "part_group": "auto", "split": False}
+                        "bake": True, "bake_size": 1024, "bake_detail_cm": 1.0, "bake_lighting": False, "flat_srgb": True, "part_group": "auto", "split": False}
         self.scene = "test_stage"
         self.oracle = None       # s2p_oracle.compute_expected の結果(または同じ形の dict)
         self.expected = None     # expected_v2.json
@@ -1197,16 +1197,27 @@ def evaluate_intent(C, src, intent, items):
         if intent.get("image_nonflat"):
             bad = [t for m, t, i in infos if t and (i is None or i[4] is None or i[4] < 0.005)]
             add("image_nonflat", not bad, "ベイクした画像は一色ではない(模様がある)", f"ベイクした画像が一色/空: {bad[:2]}")
-    # ベイクした画像の大きさ = ベイクの解像度(既定 1024)
+    # ベイクした画像の大きさ = ベイクの解像度(既定 1024)。大きいオブジェクトは自動で 2 倍ずつ大きくなる(上限 4096。bake_detail_cm=0 なら常に設定値)
     if C.image_loader is not None and any(m.get("baked") for m in rms):
         want = int(C.options.get("bake_size", 1024))
+        detail = float(C.options.get("bake_detail_cm", 1.0) or 0.0)
+        def _size_ok(w, h):
+            if w != h or w > 4096:
+                return False
+            if detail <= 0:
+                return w == want
+            s = want
+            while s < w and s < 4096:
+                s *= 2
+            return w == s
         bad = []
         for (pf, idx, _), t, m in zip(items, texs, rms):
             if t and m.get("baked"):
                 i = C.image_loader(os.path.join(pf.dir, t.replace("\\", os.sep)))
-                if i is None or (i[0], i[1]) != (want, want):
+                if i is None or not _size_ok(i[0], i[1]):
                     bad.append(f"{t}: {None if i is None else (i[0], i[1])}")
-        add("baked_size", not bad, f"ベイク画像は {want}x{want}", f"ベイク画像の大きさが {want}x{want} でない: {bad[:2]}")
+        rule = f"{want}x{want}" + ("(大きい物は 2 倍ずつ、上限 4096)" if detail > 0 else "(自動調整なし)")
+        add("baked_size", not bad, f"ベイク画像は {rule}", f"ベイク画像の大きさが {rule} でない: {bad[:2]}")
     # 灰色の代用
     gray = [pm for pm, t in zip(pms, texs) if t is None and TL.near_rgb(pm["diffuse"], GRAY, 0.01)]
     if gray and not intent.get("grey_ok"):

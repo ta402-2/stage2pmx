@@ -22,6 +22,7 @@ class Options:
     bake: bool = True                 # 画像1枚にならない材質を Cycles で画像にする
     bake_size: int = 1024
     bake_lighting: bool = False       # 実験的: Blender の光と影もベイクする
+    bake_detail_cm: float = 1.0       # 大きい物ほどベイク画像を自動で大きくする目安(1px あたりの cm)。0 = 自動調整なし(全部 bake_size)
     flat_srgb: bool = True            # 単色の色を sRGB(画面で見える値)に直して書く。MMD は色管理をしないので、画像と同じ扱いにそろえる(オフ=Blender の数値のまま)
 
     # パーツ
@@ -49,6 +50,7 @@ class Options:
         """範囲外の値を安全側に丸めた複製を返す。"""
         o = Options(**self.to_dict())
         o.bake_size = int(max(16, min(MAX_BAKE_SIZE, o.bake_size)))   # MMD は 4096 を超える画像を読めない。メモリも爆発する(4096 で約 3.6GB)
+        o.bake_detail_cm = float(max(0.0, min(100.0, o.bake_detail_cm or 0.0)))   # 0 = 自動調整なし
         o.scale = float(o.scale) if o.scale and o.scale > 0 else 12.5
         if o.part_group not in ("auto", "object", "collection"):
             o.part_group = "auto"

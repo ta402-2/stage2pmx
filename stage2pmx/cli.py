@@ -12,7 +12,8 @@ cli.py
     --check-only         変換せず診断だけして report.json と 診断レポート.txt を書く
     --include-hidden     隠した/レンダー無効/ビューレイヤー除外のものも対象にする
     --no-bake            画像1枚で表せない材質のベイクをしない（単色にする）
-    --bake-size N        ベイク画像の一辺のピクセル数（既定 1024）
+    --bake-size N        ベイク画像の一辺のピクセル数（既定 1024。大きい物は下の目安で自動的に大きくなる）
+    --bake-detail CM     大きいオブジェクトほどベイク画像を自動で大きくする目安（1px あたりの cm。既定 1.0、0 で自動調整なし。上限 4096px）
     --bake-lighting      実験的: Blender の光と影も模様にベイクする
     --no-part-bones      パーツごとのボーンを作らない
     --no-part-morphs     パーツごとの「非表示」モーフを作らない
@@ -72,6 +73,7 @@ def parse_args(argv=None):
     p.add_argument("--include-hidden", action="store_true")
     p.add_argument("--no-bake", action="store_true")
     p.add_argument("--bake-size", type=int, default=1024)
+    p.add_argument("--bake-detail", type=float, default=1.0)
     p.add_argument("--bake-lighting", action="store_true")
     p.add_argument("--no-part-bones", action="store_true")
     p.add_argument("--no-part-morphs", action="store_true")
@@ -136,6 +138,7 @@ def _main():
         include_hidden=args.include_hidden,
         bake=not args.no_bake,
         bake_size=args.bake_size,
+        bake_detail_cm=args.bake_detail,
         bake_lighting=args.bake_lighting,
         flat_srgb=not args.flat_linear,
         part_bones=not args.no_part_bones,
