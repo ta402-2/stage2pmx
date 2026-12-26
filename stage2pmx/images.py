@@ -15,6 +15,7 @@ import time
 import bpy
 import numpy as np
 
+from .i18n import T
 from .util import UniqueNames, ascii_stem, io_error_text
 
 # そのままコピーして使える形式（拡張子 → 書き出す拡張子）
@@ -255,7 +256,7 @@ class ImageExporter:
         kind, path, found = self.locate(image)
         if kind == "unsupported":
             res.status = "unsupported"
-            res.message = "この種類の画像(動画・連番・UDIM等)は画像1枚にできません"
+            res.message = T('This kind of image (movie, sequence, UDIM, etc.) cannot be made into a single image')
             return res
         if kind == "missing":
             res.status = "missing"
@@ -264,8 +265,9 @@ class ImageExporter:
         if found:
             res.found_at = found
             self.notes.fixed(
-                "画像『%s』が元の場所に無かったため、%s で同じ名前のファイルを見つけて使いました" % (image.name, found),
-                "画像『%s』が元の場所に無いので、%s で同じ名前のファイルを探して使います" % (image.name, found),
+                T("Image '%s' was not in its original location, so a file with the same name found in %s was used") % (image.name, found),
+                T("Image '%s' is not in its original location, so a file with the same name will be searched for "
+                  'in %s and used') % (image.name, found),
             )
 
         stem = os.path.splitext(split_name(path) if path else image.name)[0] or image.name
@@ -274,14 +276,16 @@ class ImageExporter:
             rel, absp = self.reserve(stem, ext, own_source=own_source)
             if self.last_reserve_renamed:
                 self.notes.fixed(
-                    "画像『%s』を書き出す場所に、同じ名前の別のファイル(元の画像など)があるため、別の名前『%s』で書き出しました(そのファイルは変更していません)" % (image.name, os.path.basename(absp)),
-                    "画像『%s』を書き出す場所に、同じ名前の別のファイル(元の画像など)があるため、別の名前『%s』で書き出します(そのファイルは変更しません)" % (image.name, os.path.basename(absp)),
+                    T("There is another file with the same name (such as the original image) where image '%s' is "
+                      "written, so it was written under a different name, '%s' (that file was not changed)") % (image.name, os.path.basename(absp)),
+                    T("There is another file with the same name (such as the original image) where image '%s' is "
+                      "written, so it will be written under a different name, '%s' (that file will not be changed)") % (image.name, os.path.basename(absp)),
                 )
             return rel, absp
 
         try:
             if kind == "file" and not self._readable(image, path, found, res.size):
-                raise ValueError("画像ファイルが壊れているか、画像として読み込めません(%s)" % split_name(path))
+                raise ValueError(T('The image file is broken or cannot be loaded as an image (%s)') % split_name(path))
             strip = None
             if (not use_alpha) and self.write and res.has_alpha is not False:
                 strip = self._maybe_strip(image, kind, path)
@@ -293,8 +297,10 @@ class ImageExporter:
                 self._ensure_dir()
                 self._write_rgb_png(w, h, buf, res.abs_path)
                 self.notes.fixed(
-                    "画像『%s』は透明度(アルファ)を持っていますが、この材質では使っていません。MMDでは画像のアルファがそのまま透明になってしまうため、アルファを取り除いて書き出しました" % image.name,
-                    "画像『%s』は透明度(アルファ)を持っていますが、この材質では使っていません。MMDでは画像のアルファがそのまま透明になってしまうため、アルファを取り除いて書き出します" % image.name,
+                    T("Image '%s' has transparency (alpha), but this material does not use it. In MMD the image alpha "
+                      'would become transparency as is, so it was written without alpha') % image.name,
+                    T("Image '%s' has transparency (alpha), but this material does not use it. In MMD the image alpha "
+                      'would become transparency as is, so it will be written without alpha') % image.name,
                 )
             elif kind == "file":
                 ext = os.path.splitext(path)[1].lower()
@@ -314,8 +320,10 @@ class ImageExporter:
                         self._ensure_dir()
                         info = self._convert_file_to_png(path, res.abs_path)
                     self.notes.fixed(
-                        "画像『%s』は 16ビットの PNG です。MMD が確実に読める8ビットの PNG にして書き出しました(見た目は同じです)" % image.name,
-                        "画像『%s』は 16ビットの PNG です。MMD が確実に読める8ビットの PNG にして書き出します(見た目は同じです)" % image.name,
+                        T("Image '%s' is a 16-bit PNG. It was written as an 8-bit PNG, which MMD can reliably read (it "
+                          'looks the same)') % image.name,
+                        T("Image '%s' is a 16-bit PNG. It will be written as an 8-bit PNG, which MMD can reliably read (it "
+                          'looks the same)') % image.name,
                     )
                 else:
                     res.rel, res.abs_path = reserve(".png")
@@ -324,17 +332,17 @@ class ImageExporter:
                     if self.write:
                         self._ensure_dir()
                         info = self._convert_file_to_png(path, res.abs_path)
-                    fmt_name = ext.lstrip(".").upper() or "不明"
+                    fmt_name = ext.lstrip(".").upper() or T('unknown')
                     if ext in (".tga", ".hdr"):
-                        why_ja = "MMD で読めますが、念のため"
+                        why_ja = T('MMD can read it, but PNG is safer')
                     else:
-                        why_ja = "MMD で読めない可能性が高いため"
+                        why_ja = T('MMD is likely unable to read it')
                     extra = ""
                     if info.get("linear"):
-                        extra = "(浮動小数の明るさを、画面で見える sRGB の明るさに直しました%s)" % ("。1.0 を超える明るさは切りました" if info.get("clipped") else "")
+                        extra = T(' (float brightness was converted to the sRGB brightness seen on screen%s)') % (T('; brightness above 1.0 was clipped') if info.get("clipped") else "")
                     self.notes.fixed(
-                        "画像『%s』(%s形式)は %s、PNG に変換して書き出しました%s" % (image.name, fmt_name, why_ja, extra),
-                        "画像『%s』(%s形式)は %s、PNG に変換して書き出します%s" % (image.name, fmt_name, why_ja, extra),
+                        T("Image '%s' (%s format): %s, so it was converted to PNG and written%s") % (image.name, fmt_name, why_ja, extra),
+                        T("Image '%s' (%s format): %s, so it will be converted to PNG and written%s") % (image.name, fmt_name, why_ja, extra),
                     )
             elif kind == "packed":
                 fmt = image.file_format
@@ -355,8 +363,10 @@ class ImageExporter:
                         self._ensure_dir()
                         self._save_copy_as_png(image, res.abs_path)
                 self.notes.fixed(
-                    "パックされた画像『%s』(.blend の中に埋め込まれていた画像)を、ファイルとして textures フォルダへ取り出しました" % image.name,
-                    "パックされた画像『%s』(.blend の中に埋め込まれている画像)を、ファイルとして textures フォルダへ取り出します" % image.name,
+                    T("Packed image '%s' (an image that was embedded in the .blend) was extracted as a file into the "
+                      'textures folder') % image.name,
+                    T("Packed image '%s' (an image embedded in the .blend) will be extracted as a file into the "
+                      'textures folder') % image.name,
                 )
             else:  # generated
                 res.rel, res.abs_path = reserve(".png")
@@ -365,8 +375,8 @@ class ImageExporter:
                     self._ensure_dir()
                     self._save_copy_as_png(image, res.abs_path)
                 self.notes.fixed(
-                    "Blenderの中で生成された画像『%s』を、PNGファイルとして書き出しました" % image.name,
-                    "Blenderの中で生成された画像『%s』を、PNGファイルとして書き出します" % image.name,
+                    T("Image '%s', generated inside Blender, was written as a PNG file") % image.name,
+                    T("Image '%s', generated inside Blender, will be written as a PNG file") % image.name,
                 )
         except OSError as exc:
             # 出力先に書けない(容量不足・権限・同期ソフトなど)。画像そのものの問題ではない
@@ -383,13 +393,13 @@ class ImageExporter:
 
         if res.size and max(res.size) > 4096:
             self.notes.warn(
-                "画像『%s』は %dx%d と大きいです。MMDでは4096pxを超える画像は読み込めない・重くなる場合があります" % (image.name, res.size[0], res.size[1])
+                T("Image '%s' is large (%dx%d). With images over 4096px, MMD may become slow or fail to load them") % (image.name, res.size[0], res.size[1])
             )
         self.records.append({
             "file": res.rel,
             "source": ((found or path or image.name) if kind == "file"
-                       else "(.blend に埋め込まれていた画像『%s』)" % image.name if kind == "packed"
-                       else "(Blender内で生成)"),
+                       else T("(image '%s' that was embedded in the .blend)") % image.name if kind == "packed"
+                       else T('(generated in Blender)')),
             "kind": "converted" if res.converted else "copied",
         })
         return res

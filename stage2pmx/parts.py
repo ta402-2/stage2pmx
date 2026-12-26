@@ -16,12 +16,13 @@ parts.py
 
 import bpy
 
+from .i18n import T
 from .pmx_writer import NameAllocator
 
-ROOT_BONE = "全ての親"
+ROOT_BONE = "全ての親"  # noqa: i18n
 ROOT_BONE_E = "Root"
-HIDE_PREFIX = "消_"          # 「非表示」モーフの名前の頭（15バイトの中で短く済ませるため）
-SCENE_ROOT_LABEL = "シーン直下"
+HIDE_PREFIX = "消_"          # 「非表示」モーフの名前の頭（15バイトの中で短く済ませるため）  # noqa: i18n
+SCENE_ROOT_LABEL = "シーン直下"  # noqa: i18n
 
 
 class Part:
@@ -150,8 +151,8 @@ def assign_parts(col, scene, opts, notes):
         descended = _descend_dominant_roots(col, top_ob_of, owner_obj, notes)
         for name, pct, n in descended:
             notes.fixed(
-                "一番上の親『%s』は形を持たない束ね用の物で、頂点の %d%% を抱えていました。1つのパーツに潰れないよう、その1つ下の階層の %d 個をパーツにしました" % (name, pct, n),
-                "一番上の親『%s』は形を持たない束ね用の物で、頂点の %d%% を抱えています。1つのパーツに潰れないよう、その1つ下の階層の %d 個をパーツにします" % (name, pct, n),
+                T("The top-level parent '%s' was a grouping object with no shape of its own and held %d%% of the vertices. To avoid collapsing into one part, the %d objects one level below it were made into parts") % (name, pct, n),
+                T("The top-level parent '%s' is a grouping object with no shape of its own and holds %d%% of the vertices. To avoid collapsing into one part, the %d objects one level below it will be made into parts") % (name, pct, n),
             )
 
     # 一番上のオブジェクトの表示名(同名の別物があるときだけ、リンク元のファイル名を添えて見分ける)
@@ -205,21 +206,19 @@ def assign_parts(col, scene, opts, notes):
         parts, placement_parts = build("collection")
         by_collection = True
         notes.warn(
-            "パーツ(一番上の親オブジェクト)が %d 個と多い(上限 %d)ので、コレクション単位の %d パーツにまとめました。"
-            "ボーンと『消す』モーフは %d 個のパーツ単位になり、オブジェクトを1つずつ動かす・隠すことはできません。"
-            "1つずつ扱いたいときは、サイドバー『詳細設定』の『パーツのまとめ方』を『オブジェクト単位』にして、もう一度変換してください(コマンドラインでは --part-group object)"
+            T("There were many parts (top-level parent objects): %d (limit %d), so they were grouped into %d parts by collection. Bones and hide morphs are made for these %d parts, so objects cannot be moved or hidden one by one. To handle them one by one, set 'Part grouping' under 'Advanced settings' in the sidebar to 'By top-level object' and convert again (on the command line: --part-group object)")
             % (n_before, opts.part_limit, len(parts), len(parts)),
-            plan="パーツ(一番上の親オブジェクト)が %d 個と多い(上限 %d)ので、変換するとコレクション単位の %d パーツにまとめます。"
-                 "オブジェクトを1つずつ動かす・隠すことはできなくなります。1つずつ扱いたいときは、『詳細設定』の『パーツのまとめ方』を『オブジェクト単位』にしてください"
-                 "(コマンドラインでは --part-group object)" % (n_before, opts.part_limit, len(parts)),
+            plan=T("There are many parts (top-level parent objects): %d (limit %d), so converting will group them into %d parts by collection. Objects cannot be moved or hidden one by one. To handle them one by one, set 'Part grouping' under 'Advanced settings' to 'By top-level object' (on the command line: --part-group object)") % (n_before, opts.part_limit, len(parts)),
         )
     if by_collection and len(parts) == 1 and len(col.placements) > 1:
         notes.warn(
-            "パーツが1つ(『%s』)にまとまっています。コレクションが分かれていないため、ボーンと『消す』モーフはステージ全体の1つだけです。"
-            "部品ごとに動かす・隠したいときは、Blender でオブジェクトをコレクションに分けるか、親子関係で束ねてから、もう一度変換してください"
+            T("Everything is grouped into one part ('%s'). Because the collections are not split, there is "
+              'only one bone and one hide morph for the whole stage. To move or hide pieces separately, split '
+              'the objects into collections or group them by parenting in Blender, then convert again')
             % next(iter(parts)),
-            plan="パーツが1つ(『%s』)にまとまります。コレクションが分かれていないため、ボーンと『消す』モーフはステージ全体の1つだけになります。"
-                 "部品ごとに動かす・隠したいときは、Blender でオブジェクトをコレクションに分けるか、親子関係で束ねてください" % next(iter(parts)),
+            plan=T("Everything will be grouped into one part ('%s'). Because the collections are not split, there "
+                   'will be only one bone and one hide morph for the whole stage. To move or hide pieces '
+                   'separately, split the objects into collections or group them by parenting in Blender') % next(iter(parts)),
         )
 
     # 1つのパーツが頂点の半分以上を占めるなら、動かす・隠すの単位として偏っているので知らせる
@@ -236,12 +235,9 @@ def assign_parts(col, scene, opts, notes):
             big = parts[big_key]
             if big_w / float(tot) > DOMINANT_SHARE and len(big.sources) >= 2:   # 1つのオブジェクトだけのパーツは、これ以上分けようがない
                 notes.warn(
-                    "パーツ『%s』が頂点の %d%% を占めています。このパーツは1つのボーン・1つの『消す』モーフでしか動かす・隠すことができません。"
-                    "分けて扱いたいときは、Blender でオブジェクトの親子関係やコレクションを分けてから、もう一度変換してください"
-                    "(『詳細設定』の『パーツのまとめ方』を『オブジェクト単位』『コレクション単位』に切り替えて試すこともできます。コマンドラインでは --part-group object / collection)"
+                    T("Part '%s' holds %d%% of the vertices. This part can only be moved or hidden with one bone and one hide morph. To handle it in pieces, divide it by changing the object parenting or collections in Blender, then convert again (you can also try switching 'Part grouping' under 'Advanced settings' to 'By top-level object' or 'By top-level collection'; on the command line: --part-group object / collection)")
                     % (big.name, round(100.0 * big_w / tot)),
-                    plan="パーツ『%s』が頂点の %d%% を占めています。このパーツは1つのボーン・1つの『消す』モーフでしか動かす・隠すことができません。"
-                         "分けて扱いたいときは、Blender でオブジェクトの親子関係やコレクションを分けてください(コマンドラインでは --part-group object / collection)"
+                    plan=T("Part '%s' holds %d%% of the vertices. This part can only be moved or hidden with one bone and one hide morph. To handle it in pieces, divide it by changing the object parenting or collections in Blender (on the command line: --part-group object / collection)")
                          % (big.name, round(100.0 * big_w / tot)),
                 )
 

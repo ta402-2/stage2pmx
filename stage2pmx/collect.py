@@ -25,6 +25,7 @@ import bpy
 import numpy as np
 
 from . import materials as M
+from .i18n import T
 
 GEOM_TYPES = {"MESH", "CURVE", "SURFACE", "META", "FONT"}
 _NONMESH_GEOM = {"CURVE", "SURFACE", "META", "FONT"}
@@ -145,9 +146,10 @@ def report_missing_libraries(notes):
         if n_obj + n_col + n_mat == 0:
             continue
         notes.need_manual(
-            "リンク元のファイル『%s』が見つかりません。そこから読み込んでいる オブジェクト %d個・コレクション %d個・材質 %d個 は、PMX に入らないか、灰色になります。\n"
-            "  直し方: ①リンク元の .blend を元の場所に戻す、または Blender のメニュー『ファイル』→『外部データ』→『見つからないファイルを探す』"
-            "(File > External Data > Find Missing Files)で場所を指定する → ②.blend を保存して、もう一度変換する。" % (_abs(lib.filepath), n_obj, n_col, n_mat)
+            T("The linked file '%s' was not found. The %d object(s), %d collection(s) and %d material(s) "
+              'loaded from it will be missing from the PMX or turn gray.\n  How to fix: (1) Put the linked '
+              '.blend back where it was, or set its location with File > External Data > Find Missing Files in '
+              'the Blender menu, then (2) save the .blend and convert again.') % (_abs(lib.filepath), n_obj, n_col, n_mat)
         )
 
 
@@ -542,7 +544,7 @@ def _convert_hair_objects(context, scene, objs, need_bake, col, notes):
         for ob in objs:
             n, npts, rad, length, max_pts = stats[ob.name]
             if n <= 0 or npts <= 0:
-                col.hair_failed[ob.name] = "曲線が1本もありません"
+                col.hair_failed[ob.name] = T('It has no curves')
                 continue
             avg_pts = npts / float(n)
             # 頂点の目安(HAIR_VERTEX_BUDGET)に収まるよう、1本あたりの点の数を決める(全ヘア共通)
@@ -559,7 +561,7 @@ def _convert_hair_objects(context, scene, objs, need_bake, col, notes):
             try:
                 tree = _hair_node_tree(ob, k, radius, mat, poly=poly)
             except Exception as exc:  # noqa: BLE001
-                col.hair_failed[ob.name] = "ジオメトリノードを作れませんでした(%s)" % exc
+                col.hair_failed[ob.name] = T('Could not create the geometry nodes (%s)') % exc
                 continue
             tmp_trees.append(tree)
             me = bpy.data.meshes.new(HAIR_TMP_PREFIX + "mesh")
@@ -583,10 +585,10 @@ def _convert_hair_objects(context, scene, objs, need_bake, col, notes):
                     g = _extract(ev, ("hair", ob.name), ob.name, need_bake)
                 except Exception as exc:  # noqa: BLE001
                     traceback.print_exc()
-                    col.hair_failed[ob.name] = "メッシュにできませんでした(%s)" % exc
+                    col.hair_failed[ob.name] = T('Could not convert it to a mesh (%s)') % exc
                     continue
                 if g is None:
-                    col.hair_failed[ob.name] = "メッシュにすると面ができませんでした"
+                    col.hair_failed[ob.name] = T('Converting it to a mesh produced no faces')
                     continue
                 g.owner = ob.name
                 g.hair = {"length": float(length), "thickness": 2.0 * float(radius)}
@@ -737,17 +739,17 @@ def collect(context, opts, notes, want_bake_meshes):
         if is_inst:
             col.stats["instances"] += 1
             if getattr(inst, "particle_system", None) is not None:
-                kind = "パーティクルの複製"
+                kind = "パーティクルの複製"  # noqa: i18n
             elif owner_ob.type == "EMPTY" and owner_ob.instance_type == "COLLECTION":
-                kind = "コレクションインスタンス"
+                kind = "コレクションインスタンス"  # noqa: i18n
                 if owner_ob.instance_collection is not None:
                     st["sources"].add(owner_ob.instance_collection.name)
             elif any(m.type == "NODES" for m in getattr(owner_ob, "modifiers", [])):
-                kind = "ジオメトリノードのインスタンス"
+                kind = "ジオメトリノードのインスタンス"  # noqa: i18n
             elif owner_ob.type in _NONMESH_GEOM:
                 kind = None   # カーブ等がメッシュとして届いただけ（複製ではない）
             else:
-                kind = "頂点/面の複製"
+                kind = "頂点/面の複製"  # noqa: i18n
             if kind:
                 st["kinds"][kind] = st["kinds"].get(kind, 0) + 1
 
@@ -773,10 +775,10 @@ def collect(context, opts, notes, want_bake_meshes):
             who = ob.name
             if who not in failed_owners:
                 failed_owners.add(who)
-                notes.warn("『%s』の形を読み取れませんでした(この部分はPMXに入りません): %s" % (who, exc))
+                notes.warn(T("Could not read the shape of '%s' (this part will not be in the PMX): %s") % (who, exc))
 
     for owner, types in ignored.items():
-        notes.warn("『%s』が作る %s は、PMXには入りません(メッシュではないため)" % (owner, "・".join(sorted(types))))
+        notes.warn(T("'%s' makes %s, which will not be in the PMX (not a mesh)") % (owner, T(' and ').join(sorted(types))))
 
     # 成分が来なかったカーブ系
     for name in deferred:
@@ -793,7 +795,7 @@ def collect(context, opts, notes, want_bake_meshes):
             g = _extract(ev, ("direct", name), name, need_bake)
         except Exception as exc:  # noqa: BLE001
             g = None
-            notes.warn("『%s』をメッシュにできませんでした: %s" % (name, exc))
+            notes.warn(T("Could not convert '%s' to a mesh: %s") % (name, exc))
         if g is None:
             col.stats["no_faces"].append(name)
             continue
@@ -828,8 +830,7 @@ def collect(context, opts, notes, want_bake_meshes):
                 nhair += int(getattr(st, "count", 0))
         if nhair:
             notes.warn(
-                "『%s』のヘア(パーティクルの毛 %d本)は、PMXには入りません(線で描かれているため)。"
-                "毛を入れたいときは、パーティクルの『レンダー』を『オブジェクト』にして、1本分の形を指定してください" % (name, nhair)
+                T("The hair on '%s' (%d particle hair strands) will not be in the PMX (it is drawn as lines). To include the hair, in the particle system's 'Render' panel set 'Render As' to 'Object' and choose the object to use for one strand in 'Instance Object'") % (name, nhair)
             )
 
     # ---- 除外リスト ----
@@ -899,9 +900,9 @@ def collect(context, opts, notes, want_bake_meshes):
         for mod in getattr(ob, "modifiers", []):
             try:
                 if mod.show_viewport != mod.show_render:
-                    diffs.append("%s(%s)は%s" % (mod.name, mod.type, "画面ではオフ・レンダーではオン" if mod.show_render else "画面ではオン・レンダーではオフ"))
+                    diffs.append(T('%s (%s) is %s') % (mod.name, mod.type, T('off in the viewport, on in render') if mod.show_render else T('on in the viewport, off in render')))
                 elif mod.type in ("SUBSURF", "MULTIRES") and mod.show_viewport and int(mod.levels) != int(mod.render_levels):
-                    diffs.append("%s(%s)は画面 %d・レンダー %d" % (mod.name, mod.type, int(mod.levels), int(mod.render_levels)))
+                    diffs.append(T('%s (%s): %d in the viewport, %d in render') % (mod.name, mod.type, int(mod.levels), int(mod.render_levels)))
             except Exception:  # noqa: BLE001
                 pass
         if diffs:

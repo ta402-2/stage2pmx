@@ -13,6 +13,30 @@ import re
 import sys
 import time
 
+from .i18n import T
+
+
+# 別プロセスの Blender(変換・プレビュー描画)を起動するときに付ける引数。
+#   --python-use-system-env: PYTHONPATH などの環境変数を Blender の Python に読ませる(下の child_env と組で使う)
+BLENDER_CHILD_FLAGS = ["--factory-startup", "--python-use-system-env", "--python-exit-code", "1"]
+
+
+def child_env(pkg_dir, extra=None):
+    """別プロセスの Blender に渡す環境変数。パッケージの親フォルダを PYTHONPATH に入れて、cli.py / preview.py が
+    通常の import でパッケージを読めるようにする(sys.path や sys.modules は書き換えない)。
+    あわせて、利用者の site-packages を読まない・バイトコード(__pycache__)を書かない・文字コードは UTF-8 にする。"""
+    env = os.environ.copy()
+    parent = os.path.dirname(os.path.abspath(pkg_dir))
+    old = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = parent + (os.pathsep + old if old else "")
+    env["PYTHONNOUSERSITE"] = "1"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
+    if extra:
+        env.update(extra)
+    return env
+
 
 class Notes:
     """レポートに載せる3種類のメッセージを集める。同じ文は1回だけ。"""
@@ -51,7 +75,7 @@ class Notes:
             msg = plan
         elif self.plan_mode and msg:
             # 「チェックだけ」はまだ何も書き出していないので、現在形の文を未来形に直す
-            msg = msg.replace("いまは単色(灰色)で書き出しています", "変換すると単色(灰色)で書き出されます")
+            msg = msg.replace(T('It is written as a plain color (gray) for now.'), T('Converting will write it as a plain color (gray).'))
         self._add(self.manual, msg)
 
     # 画面（モーダルタイマー）がログの末尾を読んで進み具合を出す。
@@ -159,12 +183,12 @@ def unique_strings(seq):
 
 
 def check_writable(path):
-    """フォルダを作って書き込めるか確かめる。書けるなら None、書けないなら日本語の説明文を返す。"""
+    """フォルダを作って書き込めるか確かめる。書けるなら None、書けないなら利用者向けの説明文を返す。"""
     try:
         os.makedirs(path, exist_ok=True)
     except OSError as exc:
-        return ("出力フォルダを作れません: %s\n原因: %s\n"
-                "同じ名前のファイルがないか、読み取り専用・権限・OneDrive 等の同期中・ウイルス対策ソフトを確認するか、別の出力フォルダを指定してください。"
+        return (T("Cannot create the output folder: %s\nCause: %s\n"
+                  "Check for a file with the same name, read-only settings, permissions, syncing by OneDrive etc., or antivirus software, or choose another output folder.")
                 % (path, _why(exc)))
     probe = os.path.join(path, ".stage2pmx_write_test_%d" % os.getpid())
     try:
@@ -172,8 +196,8 @@ def check_writable(path):
             f.write(b"x")
         os.remove(probe)
     except OSError as exc:
-        return ("出力フォルダに書き込めません: %s\n原因: %s\n"
-                "読み取り専用・権限・OneDrive 等の同期中・ウイルス対策ソフト・ディスクの空き容量を確認するか、別の出力フォルダを指定してください。"
+        return (T("Cannot write to the output folder: %s\nCause: %s\n"
+                  "Check read-only settings, permissions, syncing by OneDrive etc., antivirus software, and free disk space, or choose another output folder.")
                 % (path, _why(exc)))
     return None
 
@@ -184,7 +208,7 @@ def _why(exc):
 
 def io_error_text(exc):
     """OSError を、初心者に伝わる1文にする（[Errno 28] のような生の表示を避ける）。"""
-    return "%s(ディスクの空き容量・フォルダの権限・OneDrive 等の同期ソフトを確認してください)" % _why(exc)
+    return T("%s (check free disk space, folder permissions, and sync software such as OneDrive)") % _why(exc)
 
 
 def human_path(p):

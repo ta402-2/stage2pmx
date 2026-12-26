@@ -21,6 +21,18 @@ setopt NULL_GLOB
 
 HERE="${0:A:h}"
 CLI="$HERE/stage2pmx/cli.py"
+# cli.py が通常の import でパッケージを読めるよう、パッケージの親($HERE)を PYTHONPATH に入れる(Blender には --python-use-system-env を付ける)。
+# 利用者の site-packages は読まず、__pycache__ は書かず、文字コードは UTF-8 にする(本体の util.child_env と同じ)
+export PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONIOENCODING=utf-8 PYTHONUTF8=1
+# レポートやメッセージの言語: 環境変数 S2P_LANG(en/ja)があればそれ。無ければ OS の言語(LANG など)が日本語なら ja、それ以外は en
+S2P_UI_LANG="${S2P_LANG:-}"
+if [[ -z "$S2P_UI_LANG" ]]; then
+  case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+    ja*) S2P_UI_LANG=ja ;;
+    *)   S2P_UI_LANG=en ;;
+  esac
+fi
 
 # 結果が読めるうちに窓が閉じないようにする(ターミナルから直接実行したときだけ。入力が無い実行では待たない)
 pause_end() {
@@ -121,14 +133,16 @@ for f in "${files[@]}"; do
   out="${f:h}/${${f:t}:r}_PMX"
   print -r -- "出力先: $out"
   print -r -- "変換中…(ステージによっては数分かかります)"
-  "$BL" -b "$f" --factory-startup --python-exit-code 1 -P "$CLI" -- --out "$out" ${=EXTRA_OPTIONS}
+  "$BL" -b "$f" --factory-startup --python-use-system-env --python-exit-code 1 -P "$CLI" -- --out "$out" --lang "$S2P_UI_LANG" ${=EXTRA_OPTIONS}
   rc=$?
   if (( rc == 0 )) && [[ -f "$out/report.json" ]]; then
     summary+=("OK  $f"$'\n'"      → $out")
     n_ok=$((n_ok + 1))
   else
     msg="      変換に失敗しました(終了コード $rc)。上のメッセージを確認してください。"
-    [[ -f "$out/変換レポート.txt" ]] && msg+=$'\n'"      理由は $out/変換レポート.txt にも書いてあります。"
+    for rp in "$out/変換レポート.txt" "$out/conversion_report.txt"; do
+      [[ -f "$rp" ]] && msg+=$'\n'"      理由は $rp にも書いてあります。"
+    done
     summary+=("NG  $f"$'\n'"$msg")
     n_ng=$((n_ng + 1))
   fi
@@ -141,7 +155,7 @@ print -r -- "============================================================"
 for s in "${summary[@]}"; do print -r -- "$s"; done
 print -r -- ""
 if (( n_ok > 0 )); then
-  print -r -- "出力フォルダの「変換レポート.txt」を開いて、先頭の「手作業が必要なこと」を確認してください(0件なら、そのまま MMD で読み込めます)。"
+  print -r -- "出力フォルダの「変換レポート.txt」(英語のときは conversion_report.txt)を開いて、先頭の「手作業が必要なこと」を確認してください(0件なら、そのまま MMD で読み込めます)。"
 fi
 pause_end
 (( n_ng == 0 )) && exit 0

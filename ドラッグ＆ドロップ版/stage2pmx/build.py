@@ -23,6 +23,7 @@ import numpy as np
 from . import collect as collect_mod
 from . import materials as M
 from . import parts as parts_mod
+from .i18n import T
 from .images import ImageExporter
 from .options import VERSION
 from .pmx_model import (Bone, DisplayFrame, Material, MaterialMorphOffset, Morph, PmxModel)
@@ -158,10 +159,10 @@ def build_part(part, items, resolver, opts, notes, split_materials_by_part):
                 continue
             # UV が [0,1] の外に出ていて、画像が REPEAT でない場合の注意
             if variant.texture_rel and variant.extension != "REPEAT" and (blk.uv.min() < -1e-3 or blk.uv.max() > 1 + 1e-3):
-                ext_ja = {"EXTEND": "はみ出した部分を引き伸ばす(EXTEND)", "CLIP": "はみ出した部分を表示しない(CLIP)", "MIRROR": "はみ出した部分を鏡写しにする(MIRROR)"}.get(variant.extension, variant.extension)
+                ext_ja = {"EXTEND": T("stretching the edge pixels (EXTEND)"), "CLIP": T("hiding the outside area (CLIP)"), "MIRROR": T("mirroring the outside area (MIRROR)")}.get(variant.extension, variant.extension)
                 notes.warn(
-                    "材質『%s』の画像は、%s設定ですが、UV が 0〜1 の外に出ています。MMD では画像が繰り返し貼られるため、見た目が変わる場合があります。"
-                    "気になる所は、UV を 0〜1 の中に収めてください" % (variant.name, ext_ja)
+                    T("The image of material '%s' is set to %s, but the UVs go outside 0-1. MMD repeats the image, so it may look different. "
+                      "Where this matters, keep the UVs within 0-1") % (variant.name, ext_ja)
                 )
 
             mk = (variant.key, part.key if split_materials_by_part else None, bool(noshadow))
@@ -204,8 +205,8 @@ def build_part(part, items, resolver, opts, notes, split_materials_by_part):
             pb.pos[~np.isfinite(pb.pos)] = 0.0
             pb.nrm[~np.isfinite(pb.nrm)] = 0.0
             pb.uv[~np.isfinite(pb.uv)] = 0.0
-            notes.warn("パーツ『%s』に、座標が数値でない頂点(NaN/無限大)が %d 個あったため、0 に置き換えました" % (part.name, int(bad.sum())),
-                       plan="パーツ『%s』に、座標が数値でない頂点(NaN/無限大)が %d 個あるため、0 に置き換えます" % (part.name, int(bad.sum())))
+            notes.warn(T("Part '%s' had %d vertices with non-numeric coordinates (NaN/infinity), so they were replaced with 0") % (part.name, int(bad.sum())),
+                       plan=T("Part '%s' has %d vertices with non-numeric coordinates (NaN/infinity), so they will be replaced with 0") % (part.name, int(bad.sum())))
     pb.n = offset
     for mk, chunks in face_chunks.items():
         pb.faces[mk] = np.concatenate(chunks)
@@ -280,7 +281,7 @@ def decompose_part(part, items, resolver, opts, notes, split_by_part, limit):
 def _clean_name(name):
     """PMX の名前欄に入れられない制御文字(改行など)を除く。"""
     out = "".join(("_" if (ord(c) < 32 or ord(c) == 127) else c) for c in str(name)).strip()
-    return out or "材質"
+    return out or "材質"  # noqa: i18n
 
 
 def _tex_path(rel):
@@ -466,13 +467,13 @@ def assemble_file(model_name, file_index, n_files, pbs, opts, notes, camera_pmx,
     # ---- 表示枠 ----
     frames = [
         DisplayFrame(name="Root", name_e="Root", special=True, items=[(0, 0)]),
-        DisplayFrame(name="表情", name_e="Exp", special=True, items=[(1, i) for i in range(len(morphs))]),
+        DisplayFrame(name="表情", name_e="Exp", special=True, items=[(1, i) for i in range(len(morphs))]),  # noqa: i18n
     ]
     if opts.part_bones and len(bones) > 1:
         idxs = list(range(1, len(bones)))
         chunk = 50
         for k in range(0, len(idxs), chunk):
-            label = "パーツ" if len(idxs) <= chunk else "パーツ%d" % (k // chunk + 1)
+            label = "パーツ" if len(idxs) <= chunk else "パーツ%d" % (k // chunk + 1)  # noqa: i18n
             frames.append(DisplayFrame(name=label, name_e="Parts" if len(idxs) <= chunk else "Parts%d" % (k // chunk + 1),
                                        special=False, items=[(0, j) for j in idxs[k:k + chunk]]))
     model.display_frames = frames
@@ -497,35 +498,35 @@ def _readback(path, model, out_dir):
     try:
         from . import pmx_reader
     except ImportError as exc:
-        return {"ok": False, "problems": ["読み戻し用のモジュール(pmx_reader)を読み込めませんでした: %s" % exc]}
+        return {"ok": False, "problems": [T("Could not load the read-back module (pmx_reader): %s") % exc]}
     try:
         res = pmx_reader.validate(path)
         problems.extend(_normalize_validate(res))
     except Exception as exc:  # noqa: BLE001
-        problems.append("PMXの検査(validate)で例外: %s: %s" % (type(exc).__name__, exc))
+        problems.append(T("Exception during PMX validation (validate): %s: %s") % (type(exc).__name__, exc))
     try:
         loaded = pmx_reader.load(path)
         def _n(obj, attr):
             v = getattr(obj, attr, None)
             return len(v) if v is not None else 0
         pairs = (
-            ("頂点", model.vertex_count(), loaded.vertex_count() if hasattr(loaded, "vertex_count") else _n(loaded, "positions")),
-            ("面", model.face_count(), loaded.face_count() if hasattr(loaded, "face_count") else _n(loaded, "faces")),
-            ("材質", len(model.materials), _n(loaded, "materials")),
-            ("ボーン", len(model.bones), _n(loaded, "bones")),
-            ("モーフ", len(model.morphs), _n(loaded, "morphs")),
-            ("テクスチャ", len(model.textures), _n(loaded, "textures")),
+            (T("vertex"), model.vertex_count(), loaded.vertex_count() if hasattr(loaded, "vertex_count") else _n(loaded, "positions")),
+            (T("face"), model.face_count(), loaded.face_count() if hasattr(loaded, "face_count") else _n(loaded, "faces")),
+            (T("material"), len(model.materials), _n(loaded, "materials")),
+            (T("bone"), len(model.bones), _n(loaded, "bones")),
+            (T("morph"), len(model.morphs), _n(loaded, "morphs")),
+            (T("texture"), len(model.textures), _n(loaded, "textures")),
         )
         for label, a, b in pairs:
             if int(a) != int(b):
-                problems.append("読み戻した%s数が書いた数と違います(書いた %d / 読み戻し %d)" % (label, a, b))
+                problems.append(T("The %s count read back differs from the count written (written %d / read back %d)") % (label, a, b))
         base = os.path.dirname(path)
         for t in loaded.textures:
             p = os.path.join(base, str(t).replace("\\", os.sep))
             if not os.path.isfile(p):
-                problems.append("PMXが参照しているテクスチャが実在しません: %s" % t)
+                problems.append(T("A texture referenced by the PMX does not exist: %s") % t)
     except Exception as exc:  # noqa: BLE001
-        problems.append("PMXの読み戻しに失敗しました: %s: %s" % (type(exc).__name__, exc))
+        problems.append(T("Failed to read the PMX back: %s: %s") % (type(exc).__name__, exc))
     return {"ok": not problems, "problems": problems}
 
 
@@ -534,14 +535,14 @@ def _normalize_validate(res):
     if res is None:
         return []
     if isinstance(res, bool):
-        return [] if res else ["PMXの検査に失敗しました"]
+        return [] if res else [T("PMX validation failed")]
     if isinstance(res, dict):
         for k in ("problems", "errors"):
             if k in res:
                 return [str(x) for x in (res[k] or [])]
         return []
     if isinstance(res, tuple) and len(res) == 2 and isinstance(res[0], bool):
-        return [] if res[0] else [str(x) for x in (res[1] or ["PMXの検査に失敗しました"])]
+        return [] if res[0] else [str(x) for x in (res[1] or [T("PMX validation failed")])]
     if isinstance(res, (list, tuple)):
         return [str(x) for x in res]
     for attr in ("errors", "problems"):
@@ -589,17 +590,17 @@ def run(context, opts, out_dir, notes, mode="convert", blend_label="", previous=
         if file_stem.startswith("tex_"):
             file_stem = "Stage_" + file_stem[4:]
         notes.fixed(
-            "モデル名『%s』に、MMD(日本語版 Windows)で扱えない文字が含まれているため、PMX のファイル名は『%s.pmx』にしました(PMX の中のモデル名は変えていません)" % (model_name, file_stem),
-            "モデル名『%s』に、MMD(日本語版 Windows)で扱えない文字が含まれているため、PMX のファイル名は『%s.pmx』にします(PMX の中のモデル名は変えません)" % (model_name, file_stem),
+            T("Model name '%s' contains characters that MMD (Japanese Windows) cannot handle, so the PMX file was named '%s.pmx' (the model name inside the PMX is unchanged)") % (model_name, file_stem),
+            T("Model name '%s' contains characters that MMD (Japanese Windows) cannot handle, so the PMX file will be named '%s.pmx' (the model name inside the PMX will not change)") % (model_name, file_stem),
         )
     result["file_stem"] = file_stem
     abs_out = os.path.abspath(out_dir)
     if not cp932_ok(abs_out):
-        notes.warn("出力フォルダの場所『%s』に、MMD(日本語版 Windows)で扱えない文字(絵文字など)が含まれています。MMD で PMX を開けないことがあるので、別の名前のフォルダに出力してください" % abs_out)
+        notes.warn(T("The output folder path '%s' contains characters (such as emoji) that MMD (Japanese Windows) cannot handle. MMD may fail to open the PMX, so export to a folder with a different name") % abs_out)
     if len(abs_out) > 200:
-        notes.warn("出力フォルダの場所が長い(%d文字)ため、Windows では textures の画像が開けないことがあります。もっと短い場所(例: デスクトップ直下)に出力してください" % len(abs_out))
+        notes.warn(T('The output folder path is long (%d characters), so on Windows the images in the textures folder may fail to open. Export to a shorter location (for example, directly on the desktop)') % len(abs_out))
 
-    notes.progress(3, "シーンを読み取っています")
+    notes.progress(3, T("Reading the scene"))
     M.clear_cache()
     exporter = ImageExporter(out_dir, opts.source_blend, notes, write=not plan,
                              owned=(previous or {}).get("written_textures") or [])
@@ -616,31 +617,31 @@ def run(context, opts, out_dir, notes, mode="convert", blend_label="", previous=
             continue   # 土台自体には面が無くても、複製(インスタンス)は PMX に入っている(草原の土台など)
         ob = bpy.data.objects.get(name)
         if ob is not None and ob.type in ("CURVE", "FONT"):
-            hint = "カーブの『ジオメトリ』パネルで『ベベル』の深さを付けると太さができ、PMXに入ります"
+            hint = T("Set a Bevel depth in the Geometry panel of the curve to give it thickness, and it will be included in the PMX")
         elif ob is not None and ob.type == "META":
-            hint = "メタボールの形が出来ていません(大きさ・しきい値を調整してください)"
+            hint = T("The metaball produces no shape (adjust its size or threshold)")
         else:
-            hint = "面を張る、またはソリッド化モディファイアで厚みを付けると、PMXに入ります"
-        notes.warn("『%s』には面が無い(線だけ)ため、PMXには入りません。%s" % (name, hint))
+            hint = T("Add faces, or add thickness with a Solidify modifier, and it will be included in the PMX")
+        notes.warn(T("'%s' has no faces (edges only), so it is not included in the PMX. %s") % (name, hint))
     if col.stats.get("wire_display"):
         names = col.stats["wire_display"]
         if len(names) > 10:
-            notes.detail("表示タイプが『ワイヤー』『バウンズ』のオブジェクト", names)
+            notes.detail(T("Objects with display type 'Wire' or 'Bounds'"), names)
         notes.warn(
-            "表示タイプが『ワイヤー』『バウンズ』(枠だけ表示)のオブジェクトが %d 個あります。変換には含めています。当たり判定用などで不要なら、"
-            "オブジェクトを隠すか(目のアイコン)、レンダー無効(カメラのアイコン)にしてください: %s%s"
-            % (len(names), "、".join(names[:10]), " ほか" if len(names) > 10 else "")
+            T("%d objects have the display type 'Wire' or 'Bounds' (outline only). They are included in the conversion. If you do not need them (for example, collision shapes), "
+              "hide them (eye icon) or disable them in renders (camera icon): %s%s")
+            % (len(names), T(", ").join(names[:10]), T(" and others") if len(names) > 10 else "")
         )
     if col.view_render_diff:
         items = sorted(col.view_render_diff.items())
         if len(items) > 8:
-            notes.detail("モディファイアの設定が『画面』と『レンダー』で違うオブジェクト", ["%s: %s" % (o, "、".join(d)) for o, d in items])
-        lines = ["『%s』: %s" % (o, "、".join(d)) for o, d in items[:8]]
+            notes.detail(T("Objects whose modifier settings differ between viewport and render"), ["%s: %s" % (o, T(", ").join(d)) for o, d in items])
+        lines = [T("'%s': %s") % (o, T(", ").join(d)) for o, d in items[:8]]
         if len(items) > 8:
-            lines.append("ほか %d 個のオブジェクト" % (len(items) - 8))
+            lines.append(T("%d more objects") % (len(items) - 8))
         notes.warn(
-            "モディファイアの設定が、『画面(ビューポート)』と『レンダー』で違うオブジェクトがあります。PMX は『画面』の設定で作っているので、レンダーとは形(細かさ)が違います。"
-            "レンダーと同じ形にしたいときは、画面側の設定をレンダーにそろえてから、もう一度変換してください(細分化のレベルを上げると頂点が増えます)。\n  "
+            T("Some objects have modifier settings that differ between the viewport and the render. The PMX is built with the viewport settings, so its shape (level of detail) differs from the render. "
+              "To get the same shape as the render, match the viewport settings to the render settings and convert again (raising subdivision levels adds vertices).\n  ")
             + "\n  ".join(lines)
         )
     # ヘアカーブ(Curves)をメッシュにして入れたことと、入れられなかったもの
@@ -650,37 +651,39 @@ def run(context, opts, out_dir, notes, mode="convert", blend_label="", previous=
         total_v = sum(d["vertices"] for _n, d in hi)
         for name, d in hi:
             notes.fixed(
-                "『%s』はヘアカーブ(新しいヘアの Curves)%d本です。PMX には線を描く方法が無いので、断面が三角形の細い柱(1本あたり %d 点、半径 %g m)のメッシュにして取り込みました"
+                T("'%s' is a hair curves object (the new Curves hair) with %d strands. PMX cannot draw lines, so it was imported as a mesh of thin triangular tubes (%d points per strand, radius %g m)")
                 % (name, d["strands"], d["points_out"], d["radius"]),
-                "『%s』はヘアカーブ(新しいヘアの Curves)%d本です。PMX には線を描く方法が無いので、断面が三角形の細い柱(1本あたり %d 点、半径 %g m)のメッシュにして取り込みます"
+                T("'%s' is a hair curves object (the new Curves hair) with %d strands. PMX cannot draw lines, so it will be imported as a mesh of thin triangular tubes (%d points per strand, radius %g m)")
                 % (name, d["strands"], d["points_out"], d["radius"]),
             )
         no_rad = [n for n, d in hi if not d["radius_from_data"]]
         pts = sorted({d["points_out"] for _n, d in hi})
-        _hair_msg = (
-            "ヘアカーブ(新しいヘア)%d個(合計 %d本)は、PMX が線を描けないため、断面が三角形の細い柱のメッシュ(頂点 %d個)にして取り込み%s。"
-            "毛の曲がりは1本あたり %s点に粗く%s、根元から先への太さ・色の変化や、見る向きに合わせた太さは再現されません。%s"
-            "毛が多いほど頂点が増えます(頂点の目安 %d 個に収まるよう、1本あたりの点を減らしています)。対象: %s%s"
-        )
-        _hair_args = (len(hi), total_strands, total_v, None, "〜".join(str(x) for x in ([pts[0], pts[-1]] if len(pts) > 1 else [pts[0]])), None,
-                      None,
-                      collect_mod.HAIR_VERTEX_BUDGET, "、".join(n for n, _d in hi[:8]), " ほか%d個" % (len(hi) - 8) if len(hi) > 8 else "")
+        _pts_txt = T("%s to %s") % (pts[0], pts[-1]) if len(pts) > 1 else str(pts[0])
+        _hair_names = T(", ").join(n for n, _d in hi[:8])
+        _hair_more = T(" and %d more") % (len(hi) - 8) if len(hi) > 8 else ""
 
         def _fill(done):
-            a = list(_hair_args)
-            a[3] = "ました" if done else "ます"
-            a[5] = "してあり" if done else "します"
-            a[6] = ("元のデータに太さ(radius)が無い物(%s)は、半径 %g m で%s。細く・太くしたいときは、ヘアカーブに太さ(radius)を付けてください。\n  "
-                    % ("、".join(no_rad[:5]) + (" ほか%d個" % (len(no_rad) - 5) if len(no_rad) > 5 else ""), collect_mod.HAIR_DEFAULT_RADIUS,
-                       "作りました" if done else "作ります")) if no_rad else ""
-            return _hair_msg % tuple(a)
+            no_rad_txt = ""
+            if no_rad:
+                tmpl = (T("For objects with no thickness (radius) in the source data (%s), tubes with a radius of %g m were made. To make them thinner or thicker, add a radius to the hair curves.\n  ")
+                        if done else
+                        T("For objects with no thickness (radius) in the source data (%s), tubes with a radius of %g m will be made. To make them thinner or thicker, add a radius to the hair curves.\n  "))
+                no_rad_txt = tmpl % (T(", ").join(no_rad[:5]) + (T(" and %d more") % (len(no_rad) - 5) if len(no_rad) > 5 else ""), collect_mod.HAIR_DEFAULT_RADIUS)
+            msg = (T("Hair curves (new hair): %d objects (%d strands in total) were imported as meshes of thin triangular tubes (%d vertices), because PMX cannot draw lines. "
+                     "The bends of each strand are simplified to %s points, and changes in thickness or color from root to tip, and view-dependent thickness, are not reproduced. %s"
+                     "More hair means more vertices (points per strand are reduced to stay within about %d vertices). Objects: %s%s")
+                   if done else
+                   T("Hair curves (new hair): %d objects (%d strands in total) will be imported as meshes of thin triangular tubes (%d vertices), because PMX cannot draw lines. "
+                     "The bends of each strand will be simplified to %s points, and changes in thickness or color from root to tip, and view-dependent thickness, are not reproduced. %s"
+                     "More hair means more vertices (points per strand are reduced to stay within about %d vertices). Objects: %s%s"))
+            return msg % (len(hi), total_strands, total_v, _pts_txt, no_rad_txt, collect_mod.HAIR_VERTEX_BUDGET, _hair_names, _hair_more)
         notes.warn(_fill(True), plan=_fill(False))
         if len(hi) > 8:
-            notes.detail("メッシュにして取り込んだヘアカーブ", [n for n, _d in hi])
+            notes.detail(T("Hair curves imported as meshes"), [n for n, _d in hi])
     for name, why in sorted(col.hair_failed.items()):
         notes.warn(
-            "ヘアカーブ『%s』は、メッシュにできなかったため PMX に入りません(%s)。\n"
-            "  直し方: ジオメトリノードの『Curve to Mesh』でメッシュにする、またはヘアカーブをメッシュに変換(オブジェクトを選んで『オブジェクト』メニュー →『変換』→『メッシュ』)してください。" % (name, why)
+            T("Hair curves '%s' could not be turned into a mesh, so they are not included in the PMX (%s).\n"
+              "  How to fix: make a mesh with the 'Curve to Mesh' geometry node, or convert the hair curves to a mesh (select the object, then 'Object' menu > 'Convert' > 'Mesh').") % (name, why)
         )
     _ex = {}
     for e in col.excluded:
@@ -688,57 +691,58 @@ def run(context, opts, out_dir, notes, mode="convert", blend_label="", previous=
     unsup = [n for n in _ex.get("unsupported_type", [])]
     if unsup:
         notes.warn(
-            "PMX で表せない種類のオブジェクト(ポイントクラウド・ボリューム・グリースペンシル)が %d 個あり、入っていません: %s%s。見た目に必要なら、Blender でメッシュに変換してから、もう一度変換してください"
-            % (len(unsup), "、".join(unsup[:8]), " ほか%d個" % (len(unsup) - 8) if len(unsup) > 8 else "")
+            T("%d objects of types that PMX cannot represent (point cloud, volume, Grease Pencil) are not included: %s%s. If you need them for the look, convert them to meshes in Blender and convert again")
+            % (len(unsup), T(", ").join(unsup[:8]), T(" and %d more") % (len(unsup) - 8) if len(unsup) > 8 else "")
         )
         if len(unsup) > 8:
-            notes.detail("PMXで表せない種類のオブジェクト", unsup)
+            notes.detail(T("Objects of types that PMX cannot represent"), unsup)
     hold = _ex.get("holdout", [])
     if hold:
         notes.warn(
-            "ホールドアウト(レンダーで穴になる設定)のオブジェクトが %d 個あり、PMX には入れていません: %s%s。"
-            "PMX には『穴』を表す方法が無いためです。形を残したいときは、ホールドアウトをオフにしてから、もう一度変換してください"
-            % (len(hold), "、".join(hold[:8]), " ほか%d個" % (len(hold) - 8) if len(hold) > 8 else "")
+            T("%d holdout objects (set to cut a hole in renders) are not included in the PMX: %s%s. "
+              "PMX has no way to represent a hole. To keep their shape, turn off holdout and convert again")
+            % (len(hold), T(", ").join(hold[:8]), T(" and %d more") % (len(hold) - 8) if len(hold) > 8 else "")
         )
         if len(hold) > 8:
-            notes.detail("ホールドアウトのオブジェクト", hold)
+            notes.detail(T("Holdout objects"), hold)
 
-    _TYPE_LABEL = {"CURVE": "カーブ", "FONT": "テキスト", "SURFACE": "サーフェス", "META": "メタボール"}
-    _KIND_JA = {
-        "コレクションインスタンス": "コレクションを複製して置いている形",
-        "ジオメトリノードのインスタンス": "ジオメトリノードで複製して置いている形",
-        "パーティクルの複製": "パーティクルで複製して置いている形",
-        "頂点/面の複製": "頂点・面の位置に複製して置いている形",
+    _TYPE_LABEL = {"CURVE": T("a curve"), "FONT": T("a text object"), "SURFACE": T("a surface"), "META": T("a metaball")}
+    _KIND_LABEL = {
+        "コレクションインスタンス": T("collection instances"),  # noqa: i18n
+        "ジオメトリノードのインスタンス": T("geometry nodes instances"),  # noqa: i18n
+        "パーティクルの複製": T("particle duplicates"),  # noqa: i18n
+        "頂点/面の複製": T("vertex/face duplicates"),  # noqa: i18n
     }
     for owner, st in col.owner_stats.items():
         if st["type"] in _TYPE_LABEL:
-            notes.fixed("『%s』は%sなので、メッシュにして取り込みました" % (owner, _TYPE_LABEL[st["type"]]),
-                        "『%s』は%sなので、メッシュにして取り込みます" % (owner, _TYPE_LABEL[st["type"]]))
+            notes.fixed(T("'%s' is %s, so it was imported as a mesh") % (owner, _TYPE_LABEL[st["type"]]),
+                        T("'%s' is %s, so it will be imported as a mesh") % (owner, _TYPE_LABEL[st["type"]]))
         for kind, n in st["kinds"].items():
-            extra = ("(元のコレクション: %s)" % "、".join(sorted(st["sources"]))) if (kind == "コレクションインスタンス" and st["sources"]) else ""
-            what = _KIND_JA.get(kind, kind)
-            notes.fixed("『%s』が%s %d個%sを、1つ1つの実際の形(メッシュ)にして取り込みました" % (owner, what, n, extra),
-                        "『%s』が%s %d個%sを、1つ1つの実際の形(メッシュ)にして取り込みます" % (owner, what, n, extra))
+            extra = (T(" (source collections: %s)") % T(", ").join(sorted(st["sources"]))) if (kind == "コレクションインスタンス" and st["sources"]) else ""  # noqa: i18n
+            what = _KIND_LABEL.get(kind, kind)
+            args = {"owner": owner, "what": what, "n": n, "extra": extra}
+            notes.fixed(T("'%(owner)s': imported %(what)s%(extra)s as actual meshes, one by one (count: %(n)d)") % args,
+                        T("'%(owner)s': will import %(what)s%(extra)s as actual meshes, one by one (count: %(n)d)") % args)
         if st["neg"]:
-            notes.fixed("『%s』は負のスケール(裏返し)を持っています。面が裏返らないよう、面の向きを補正しました" % owner,
-                        "『%s』は負のスケール(裏返し)を持っています。面が裏返らないよう、面の向きを補正します" % owner)
+            notes.fixed(T("'%s' has a negative (mirrored) scale. Face directions were corrected so that faces are not flipped") % owner,
+                        T("'%s' has a negative (mirrored) scale. Face directions will be corrected so that faces are not flipped") % owner)
     if col.unhid:
-        notes.fixed("『隠したものも含める』がオンなので、隠していたもの・レンダー無効・ビューレイヤー除外のオブジェクトも対象にしました",
-                    "『隠したものも含める』がオンなので、隠していたもの・レンダー無効・ビューレイヤー除外のオブジェクトも対象にします")
+        notes.fixed(T("'Include hidden objects' is on, so hidden objects, render-disabled objects and objects excluded from the view layer were also included"),
+                    T("'Include hidden objects' is on, so hidden objects, render-disabled objects and objects excluded from the view layer will also be included"))
 
     if not col.placements:
         notes.need_manual(
-            "PMXに入れられる形が1つも見つかりませんでした。対象のオブジェクトが「目のアイコンで非表示」「モニターのアイコンで非表示」"
-            "「レンダー無効(カメラのアイコン)」「ビューレイヤーから除外(コレクションのチェックを外している)」になっていないか確認するか、"
-            "『隠したものも含める』をオンにしてください。"
+            T("No geometry that can go into a PMX was found. Check whether the target objects are hidden with the eye icon, hidden with the monitor icon, "
+              "disabled in renders (camera icon), or excluded from the view layer (collection unchecked), "
+              "or turn on 'Include hidden objects'.")
         )
         return _finish(result, notes, t0, [], [], opts)
 
     resolver = M.Resolver(context, opts, notes, exporter, plan_mode=plan)
-    notes.progress(25, "材質を調べています")
+    notes.progress(25, T("Checking materials"))
     resolver.prepare(list(col.geoms.values()))
 
-    notes.progress(72, "パーツを組み立てています")
+    notes.progress(72, T("Building parts"))
     parts, placement_parts = parts_mod.assign_parts(col, context.scene, opts, notes)
 
     items_by_part = {p.key: {} for p in parts}
@@ -752,8 +756,8 @@ def run(context, opts, out_dir, notes, mode="convert", blend_label="", previous=
         items = list(items_by_part[p.key].values())
         pb = build_part(p, items, resolver, opts, notes, split_by_part)
         if pb.skipped_degenerate:
-            notes.warn("『%s』の中に、大きさ0(つぶれた)のスケールを持つ配置が %d 個あったため除きました" % (p.name, pb.skipped_degenerate),
-                       plan="『%s』の中に、大きさ0(つぶれた)のスケールを持つ配置が %d 個あるため除きます" % (p.name, pb.skipped_degenerate))
+            notes.warn(T("Removed placements in '%s' with zero (collapsed) scale: %d") % (p.name, pb.skipped_degenerate),
+                       plan=T("Placements in '%s' with zero (collapsed) scale that will be removed: %d") % (p.name, pb.skipped_degenerate))
         if pb.n == 0:
             continue
         pbs.append(pb)
@@ -761,7 +765,7 @@ def run(context, opts, out_dir, notes, mode="convert", blend_label="", previous=
     resolver.report_features()
 
     if not pbs:
-        notes.need_manual("PMXに入る面が1つも作れませんでした。")
+        notes.need_manual(T("No faces could be made for the PMX."))
         return _finish(result, notes, t0, [], [], opts)
 
     # ---- ファイルの分け方 ----
@@ -776,8 +780,8 @@ def run(context, opts, out_dir, notes, mode="convert", blend_label="", previous=
                                       split_by_part, opts.split_max_vertices)
                 if len(subs) > 1:
                     notes.fixed(
-                        "パーツ『%s』だけで %d 頂点あり上限を超えるため、%d 個のパーツ(%s_1〜)に細かく分けました" % (pb.part.name, pb.n, len(subs), pb.part.name),
-                        "パーツ『%s』だけで %d 頂点あり上限を超えるため、%d 個のパーツ(%s_1〜)に細かく分けます" % (pb.part.name, pb.n, len(subs), pb.part.name),
+                        T("Part '%s' alone has %d vertices, over the limit, so it was split into %d smaller parts (%s_1 onward)") % (pb.part.name, pb.n, len(subs), pb.part.name),
+                        T("Part '%s' alone has %d vertices, over the limit, so it will be split into %d smaller parts (%s_1 onward)") % (pb.part.name, pb.n, len(subs), pb.part.name),
                     )
                     new_pbs.extend(subs)
                     continue
@@ -797,12 +801,12 @@ def run(context, opts, out_dir, notes, mode="convert", blend_label="", previous=
         if cur:
             groups.append(cur)
         notes.fixed(
-            "頂点が %d 個と多いので、%d 個の PMX ファイルに分けました(1ファイル %d 頂点まで。パーツ単位で分割)" % (total_v, len(groups), opts.split_max_vertices),
-            "頂点が %d 個と多いので、%d 個の PMX ファイルに分けます(1ファイル %d 頂点まで。パーツ単位で分割)" % (total_v, len(groups), opts.split_max_vertices),
+            T("There are many vertices (%d), so the model was split into %d PMX files (up to %d vertices per file, split by part)") % (total_v, len(groups), opts.split_max_vertices),
+            T("There are many vertices (%d), so the model will be split into %d PMX files (up to %d vertices per file, split by part)") % (total_v, len(groups), opts.split_max_vertices),
         )
         for g in groups:
             if len(g) == 1 and g[0].n > opts.split_max_vertices:
-                notes.warn("パーツ『%s』だけで %d 頂点あり、1ファイルの上限(%d)を超えています。このパーツは1つの PMX のままです" % (g[0].part.name, g[0].n, opts.split_max_vertices))
+                notes.warn(T("Part '%s' alone has %d vertices, over the per-file limit (%d). This part stays in a single PMX") % (g[0].part.name, g[0].n, opts.split_max_vertices))
     # 頂点が Blender の評価後の頂点よりずっと増えたときは、なぜ増えたか(フラットシェード・UV の切れ目)と減らし方を添える
     increase_note = ""
     if total_v > VERTEX_WARN:
@@ -819,40 +823,40 @@ def run(context, opts, out_dir, notes, mode="convert", blend_label="", previous=
                 if b and pb.n - b > 0.05 * total_v:
                     rows.append((pb.n - b, pb.part.name, pb.n / float(b)))
             rows.sort(reverse=True)
-            top_txt = ("増え方が大きいパーツ: " + "、".join("%s(%.1f倍)" % (n, r) for _d, n, r in rows[:3]) + "。") if rows else ""
+            top_txt = (T("Parts with the largest increase: %s. ") % T(", ").join(T("%s (x%.1f)") % (n, r) for _d, n, r in rows[:3])) if rows else ""
             increase_note = (
-                "\n  Blender の評価後の頂点は %d 個ですが、PMX は頂点ごとに法線と UV が1つしか持てないため、面ごとに法線が違う所(フラットシェード)や UV の切れ目で頂点が分かれ、"
-                "%.1f倍の %d 個になっています。%s"
-                "スムーズシェード(オブジェクトを選んで『オブジェクト』メニュー →『スムーズシェード』や『自動スムーズ』)にすると、頂点を減らせます(見た目も滑らかになります)。"
+                T("\n  The evaluated mesh in Blender has %d vertices, but PMX allows only one normal and one UV per vertex, so vertices are split where normals differ between faces (flat shading) and at UV seams, "
+                  "giving %.1f times as many: %d. %s"
+                  "Smooth shading (select the object, then 'Object' menu > 'Shade Smooth' or 'Shade Auto Smooth') reduces the vertex count (and also looks smoother).")
                 % (bl_total, total_v / float(bl_total), total_v, top_txt)
             )
     if total_v > VERTEX_DANGER and opts.split != "auto":
-        notes.warn("[警告] 頂点が %d 個と非常に多いです(目安 %d 超)。MMD で重く、不安定になる可能性が高いです。"
-                   "サイドバー(Nキー)の『Stage→PMX』タブ →『詳細設定』の『重いステージの分割』を『自動で分ける』にして、もう一度変換してください(コマンドラインでは --split auto)" % (total_v, VERTEX_DANGER) + increase_note)
+        notes.warn(T("[Warning] The vertex count is very high: %d (guideline: %d or fewer). MMD is likely to be slow and unstable. "
+                     "In the \"Stage→PMX\" tab of the sidebar (N key), set 'Split heavy stages' under Advanced settings to 'Split automatically' and convert again (on the command line, use --split auto)") % (total_v, VERTEX_DANGER) + increase_note)
     elif total_v > VERTEX_WARN and opts.split != "auto":
-        notes.warn("[注意] 頂点が %d 個とやや多いです(目安 %d 超)。MMD で動作が重くなる場合があります。"
-                   "重いときは、『詳細設定』の『重いステージの分割』を『自動で分ける』にして、もう一度変換してください(コマンドラインでは --split auto)" % (total_v, VERTEX_WARN) + increase_note)
+        notes.warn(T("[Caution] The vertex count is somewhat high: %d (guideline: %d or fewer). MMD may run slowly. "
+                     "If it is slow, set 'Split heavy stages' under Advanced settings to 'Split automatically' and convert again (on the command line, use --split auto)") % (total_v, VERTEX_WARN) + increase_note)
 
     camera_pmx = None
     if col.camera_matrix is not None:
         t = col.camera_matrix[:3, 3]
         camera_pmx = np.array([t[0], t[2], t[1]], dtype=np.float32) * np.float32(opts.scale)
 
-    comment = "stage2pmx %s で %s から変換" % (VERSION, os.path.basename(blend_label) if blend_label else "(保存前のBlenderファイル)")
+    comment = T("Converted from %(src)s with stage2pmx %(ver)s") % {"ver": VERSION, "src": os.path.basename(blend_label) if blend_label else T("(unsaved Blender file)")}
 
     files = []
     far_warned = False
     unique_files = UniqueNames()
     for gi, g in enumerate(groups):
-        notes.progress(75 + 10 * gi / max(1, len(groups)), "PMXを組み立てています(%d/%d)" % (gi + 1, len(groups)))
+        notes.progress(75 + 10 * gi / max(1, len(groups)), T("Building PMX (%d/%d)") % (gi + 1, len(groups)))
         model, mat_infos = assemble_file(model_name, gi, len(groups), g, opts, notes, camera_pmx, comment)
         if model.vertex_count():
             far = float(np.abs(model.positions).max())
             if far > COORD_WARN and not far_warned:
                 far_warned = True
                 notes.warn(
-                    "ステージが非常に大きい(PMX の座標で最大 %d)です。MMD で遠くが表示されない・影が粗くなる場合があります。"
-                    "気になるときは、サイドバーの『詳細設定』の『スケール』を小さくして、もう一度変換してください" % int(far)
+                    T("The stage is very large (up to %d in PMX coordinates). In MMD, distant areas may not be drawn and shadows may look coarse. "
+                      "If this is a problem, lower 'Scale' under Advanced settings in the sidebar and convert again") % int(far)
                 )
         fname = unique_files.take(file_stem if len(groups) == 1 else "%s_%d" % (file_stem, gi + 1), ".pmx")
         path = os.path.join(out_dir, fname)
@@ -868,24 +872,24 @@ def run(context, opts, out_dir, notes, mode="convert", blend_label="", previous=
         cleanup_partial_outputs(out_dir)
         _remove_stale_pmx(out_dir, file_stem, {f["path"] for f in files}, prev_written, notes)
         for fi, f in enumerate(files):
-            notes.progress(86 + 8 * fi / max(1, len(files)), "PMXを書き出しています(%d/%d)" % (fi + 1, len(files)))
+            notes.progress(86 + 8 * fi / max(1, len(files)), T("Writing PMX (%d/%d)") % (fi + 1, len(files)))
             try:
                 info, digest = _write_pmx_protected(f["path"], f["model"], prev_written, notes)
                 written[os.path.basename(f["path"])] = digest
                 for w in getattr(info, "warnings", []) or []:
-                    notes.warn("PMX書き出しの注意: %s" % w)
+                    notes.warn(T("PMX export note: %s") % w)
             except Exception as exc:  # noqa: BLE001
                 traceback.print_exc()
                 if isinstance(exc, OSError):
-                    notes.need_manual("PMXを書き出せませんでした: %s\n  直し方: 出力フォルダの状態(空き容量・権限・同期ソフト・PMXエディタなどで開いたままになっていないか)を確認して、もう一度変換してください。" % io_error_text(exc))
+                    notes.need_manual(T("Could not write the PMX: %s\n  How to fix: check the output folder (free space, permissions, sync software, or a file left open in PMX Editor or similar), then convert again.") % io_error_text(exc))
                 else:
-                    notes.need_manual("PMXを書き出せませんでした: %s" % exc)
+                    notes.need_manual(T("Could not write the PMX: %s") % exc)
                 f["written"] = False
                 rb_ok = False
-                rb_problems.append("書き出し失敗: %s" % exc)
+                rb_problems.append(T("Export failed: %s") % exc)
                 continue
             f["written"] = True
-            notes.progress(94, "書き出したPMXを読み直して検証しています")
+            notes.progress(94, T("Reading the written PMX back to verify it"))
             rb = _readback(f["path"], f["model"], out_dir)
             if not rb["ok"]:
                 rb_ok = False
@@ -931,7 +935,7 @@ def _write_pmx_protected(path, model, prev_written, notes):
                 bak = _free_backup_name(path)
                 os.replace(path, bak)
                 notes.warn(
-                    "出力フォルダに、前回の変換結果ではない(手直しされたかもしれない)『%s』がありました。消さずに『%s』という名前に退避してから書き出しました"
+                    T("The output folder contained '%s', which is not the result of the previous conversion (it may have been edited by hand). It was not deleted; it was renamed to '%s' before writing")
                     % (os.path.basename(path), os.path.basename(bak))
                 )
         os.replace(new_path, path)
@@ -979,10 +983,10 @@ def _remove_stale_pmx(out_dir, file_stem, keep, prev_written, notes):
                     continue
             if prev_written.get(fn) and prev_written.get(fn) == _sha256_file(p):
                 os.remove(p)
-                notes.fixed("前回の変換で出力フォルダに残っていた古いPMX『%s』を消しました" % fn)
+                notes.fixed(T("Deleted the old PMX '%s' left in the output folder by the previous conversion") % fn)
             else:
-                notes.warn("出力フォルダに、今回の変換結果ではない PMX『%s』が残っています。前回の変換結果かどうか確認できないので、消していません。"
-                           "古い分割ファイルなら、MMD で一緒に読み込まないよう、手で削除してください" % fn)
+                notes.warn(T("The output folder still contains the PMX '%s', which is not a result of this conversion. It could not be confirmed as a previous result, so it was not deleted. "
+                             "If it is an old split file, delete it by hand so that it is not loaded into MMD together with the new files") % fn)
         except OSError:
             pass
 

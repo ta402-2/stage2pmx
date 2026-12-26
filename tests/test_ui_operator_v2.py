@@ -197,8 +197,8 @@ def main():
         R.check(f"UA.has_{rel}", os.path.exists(os.path.join(out_a, rel)), f"{rel} がある", f"{rel} が無い")
     if os.path.isfile(os.path.join(out_a, "report.json")):
         rep = json.load(open(os.path.join(out_a, "report.json"), encoding="utf-8"))
-        R.check("UA.report_ok", rep.get("ok") is True and rep.get("mode") == "convert" and rep.get("version") == "0.2.1",
-                "report.json: ok / convert / 0.2.1", f"report.json の ok/mode/version が想定外: {rep.get('ok')} {rep.get('mode')} {rep.get('version')}")
+        R.check("UA.report_ok", rep.get("ok") is True and rep.get("mode") == "convert" and rep.get("version") == "0.2.2",
+                "report.json: ok / convert / 0.2.2", f"report.json の ok/mode/version が想定外: {rep.get('ok')} {rep.get('mode')} {rep.get('version')}")
         R.check("UA.model_name", rep.get("parts") is not None and not any("work" == os.path.splitext(os.path.basename(p))[0] for p in rep.get("pmx_files", [])),
                 "PMX 名に一時コピーの名前(work)が漏れていない", "PMX 名が work.pmx になっている")
         pv = rep.get("previews", {})
@@ -308,7 +308,7 @@ def main():
     out_j = os.path.join(work, "case_j_out")
     os.makedirs(out_j)
     open(os.path.join(out_j, "textures"), "w").write("not a folder")
-    json.dump({"version": "0.2.1", "ok": True, "mode": "convert", "run_id": "old-run", "counts": {}, "parts": [], "manual": [], "warnings": [], "pmx_files": []},
+    json.dump({"version": "0.2.2", "ok": True, "mode": "convert", "run_id": "old-run", "counts": {}, "parts": [], "manual": [], "warnings": [], "pmx_files": []},
               open(os.path.join(out_j, "report.json"), "w", encoding="utf-8"))
     st.out_dir = out_j
     result, msg = call(bpy.ops.stage2pmx.convert)

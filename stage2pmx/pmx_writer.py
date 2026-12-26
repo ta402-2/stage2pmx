@@ -13,7 +13,7 @@
 #       符号付き 1 バイトは 127 個まで、2 バイトは 32767 個まで）。
 #   - 剛体・ジョイントは 0 個
 #
-# 書く前に model を検査し、矛盾があれば日本語メッセージ付きの ValueError を出す。
+# 書く前に model を検査し、矛盾があればメッセージ(言語は i18n.py の設定)付きの ValueError を出す。
 # 検査だけを行う check_model() も公開している。
 #
 # 公開するもの:
@@ -24,7 +24,7 @@
 #   NameAllocator / sanitize_mmd_name             ボーン名・モーフ名を MMD 用に整える
 #   mmd_name_bytes(name) -> bytes                 VMD に書かれる形（cp932）のバイト列
 #
-# このファイルは numpy だけに依存する（bpy は使わない）。Python 3.9 以上で動く。
+# このファイルは numpy と i18n.py だけに依存する（bpy は使わない）。Python 3.9 以上で動く。
 
 from __future__ import annotations
 
@@ -37,6 +37,8 @@ from dataclasses import dataclass, field
 from typing import Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 import numpy as np
+
+from .i18n import T
 
 PMX_SIGNATURE = b"PMX "
 PMX_VERSION = 2.0
@@ -94,7 +96,7 @@ def _is_int(value) -> bool:
 # ボーン名・モーフ名を MMD 用に整える
 # ---------------------------------------------------------------------------
 
-def sanitize_mmd_name(name: str, max_bytes: int = MMD_NAME_LIMIT, fallback: str = "名前") -> str:
+def sanitize_mmd_name(name: str, max_bytes: int = MMD_NAME_LIMIT, fallback: str = "名前") -> str:  # noqa: i18n
     """cp932 にできない文字・制御文字を '_' に置き換え、max_bytes バイト以内に切り詰める。
 
     重複の回避は行わない（重複を避けたいときは NameAllocator を使う）。
@@ -132,7 +134,7 @@ class NameAllocator:
         for name in used:
             self._used.add(mmd_name_bytes(name))
 
-    def alloc(self, name: str, fallback: str = "名前") -> str:
+    def alloc(self, name: str, fallback: str = "名前") -> str:  # noqa: i18n
         base = sanitize_mmd_name(name, self.max_bytes, fallback)
         candidate = base
         n = 1
@@ -168,7 +170,7 @@ class _Sink:
         out = [text for _, text in self._items]
         for kind, n in self._count.items():
             if n > self.CAP:
-                out.append("（%s: ほか %d 件は省略）" % (kind, n - self.CAP))
+                out.append(T("(%s: %d more not shown)") % (T(kind), n - self.CAP))
         return out
 
     def __bool__(self) -> bool:
@@ -225,15 +227,15 @@ def _float_matrix(value, cols: int, label: str, sink: _Sink, n_expected: Optiona
     try:
         arr = np.asarray(value, dtype=np.float32)
     except (TypeError, ValueError):
-        sink.add("配列", "%s を数値の配列にできません。" % label)
+        sink.add("array", T("Cannot convert %s to a numeric array.") % label)
         return None
     if arr.size == 0 and arr.ndim != 2:
         arr = arr.reshape(0, cols)
     if arr.ndim != 2 or arr.shape[1] != cols:
-        sink.add("配列", "%s の形が (頂点数, %d) になっていません（実際: %s）。" % (label, cols, tuple(arr.shape)))
+        sink.add("array", T("%s does not have the shape (vertex count, %d) (actual: %s).") % (label, cols, tuple(arr.shape)))
         return None
     if n_expected is not None and arr.shape[0] != n_expected:
-        sink.add("配列", "%s の行数 %d が頂点数 %d と一致しません。" % (label, arr.shape[0], n_expected))
+        sink.add("array", T("%s: row count %d does not match vertex count %d.") % (label, arr.shape[0], n_expected))
         return None
     return arr
 
@@ -244,34 +246,34 @@ def _inspect(model) -> Tuple[Optional[_Prepared], List[str], List[str]]:
     warn = _Sink()
 
     # ----- 頂点 -----
-    positions = _float_matrix(getattr(model, "positions", None), 3, "頂点座標 positions", err, None)
+    positions = _float_matrix(getattr(model, "positions", None), 3, T("vertex positions"), err, None)
     n = 0 if positions is None else int(positions.shape[0])
-    normals = _float_matrix(getattr(model, "normals", None), 3, "法線 normals", err, n)
+    normals = _float_matrix(getattr(model, "normals", None), 3, T("vertex normals"), err, n)
     uvs = _float_matrix(getattr(model, "uvs", None), 2, "UV uvs", err, n)
     if n > 0:
         if getattr(model, "normals", None) is None:
-            err.add("配列", "法線 normals がありません（頂点が %d 個あります）。" % n)
+            err.add("array", T("The 'normals' array is missing (there are %d vertices).") % n)
         if getattr(model, "uvs", None) is None:
-            err.add("配列", "UV uvs がありません（頂点が %d 個あります）。" % n)
+            err.add("array", T("The 'uvs' array is missing (there are %d vertices).") % n)
     if n == 0:
         positions = np.zeros((0, 3), np.float32)
         normals = np.zeros((0, 3), np.float32) if normals is None else normals
         uvs = np.zeros((0, 2), np.float32) if uvs is None else uvs
 
-    for label, arr in (("頂点座標", positions), ("法線", normals), ("UV", uvs)):
+    for label, arr in ((T("position data"), positions), (T("normal data"), normals), ("UV", uvs)):
         if arr is None or arr.size == 0:
             continue
         ok_rows = np.isfinite(arr).all(axis=1)
         if not ok_rows.all():
             bad = int((~ok_rows).sum())
             first = int(np.argmin(ok_rows))
-            err.add("非数", "%sに NaN/Inf が %d 頂点あります（最初は頂点 %d）。MMD が読めなくなります。" % (label, bad, first))
+            err.add("non-finite value", T("NaN/Inf found in %s at %d vertices (first: vertex %d). MMD will not be able to read the file.") % (label, bad, first))
 
     if normals is not None and normals.size and np.isfinite(normals).all():
         sq = np.einsum("ij,ij->i", normals, normals)
         off = np.abs(sq - 1.0) > 0.02
         if off.any():
-            warn.add("法線", "法線の長さが 1 でない頂点が %d 個あります（最初は頂点 %d）。" % (int(off.sum()), int(np.argmax(off))))
+            warn.add("normal", T("%d vertices have a normal whose length is not 1 (first: vertex %d).") % (int(off.sum()), int(np.argmax(off))))
 
     # 頂点のボーン番号（None のときは全頂点をボーン0に付ける）
     nb = len(getattr(model, "bones", []) or [])
@@ -283,24 +285,24 @@ def _inspect(model) -> Tuple[Optional[_Prepared], List[str], List[str]]:
         if raw.size == 0 and raw.ndim != 1:
             raw = raw.reshape(0)
         if raw.dtype.kind not in "iu":
-            err.add("配列", "頂点のボーン番号 bone_indices が整数の配列ではありません（dtype=%s）。" % raw.dtype)
+            err.add("array", T("Vertex bone_indices is not an integer array (dtype=%s).") % raw.dtype)
             bone_arr = np.zeros(n, dtype=np.int32)
         elif raw.ndim != 1 or raw.shape[0] != n:
-            err.add("配列", "頂点のボーン番号 bone_indices の形が (頂点数 %d,) ではありません（実際: %s）。" % (n, tuple(raw.shape)))
+            err.add("array", T("Vertex bone_indices does not have the shape (vertex count %d,) (actual: %s).") % (n, tuple(raw.shape)))
             bone_arr = np.zeros(n, dtype=np.int32)
         else:
             bone_arr = raw.astype(np.int64, copy=False)
     if n > 0:
         if nb == 0:
-            err.add("ボーン", "ボーンが 1 本もないので、頂点にウェイト（BDEF1）を付けられません。")
+            err.add("bone", T("There are no bones, so vertices cannot be weighted (BDEF1)."))
         elif bone_arr.size:
             lo, hi = int(bone_arr.min()), int(bone_arr.max())
             if lo < 0 or hi >= nb:
-                err.add("ボーン", "頂点のボーン番号が範囲外です（最小 %d、最大 %d、ボーン数 %d）。" % (lo, hi, nb))
+                err.add("bone", T("Vertex bone index is out of range (min %d, max %d, bone count %d).") % (lo, hi, nb))
 
     edge_scale = _float_scalar(getattr(model, "edge_scale", 1.0))
     if edge_scale is None:
-        err.add("値", "頂点のエッジ倍率 edge_scale が有限の数値ではありません。")
+        err.add("value", T("Vertex edge_scale is not a finite number."))
 
     # ----- 面 -----
     faces_raw = getattr(model, "faces", None)
@@ -311,10 +313,10 @@ def _inspect(model) -> Tuple[Optional[_Prepared], List[str], List[str]]:
         if faces.size == 0:
             faces = faces.reshape(0, 3).astype(np.int64)
         elif faces.dtype.kind not in "iu":
-            err.add("配列", "面 faces が整数の配列ではありません（dtype=%s）。" % faces.dtype)
+            err.add("array", T("faces is not an integer array (dtype=%s).") % faces.dtype)
             faces = np.zeros((0, 3), dtype=np.int64)
         elif faces.ndim != 2 or faces.shape[1] != 3:
-            err.add("配列", "面 faces の形が (三角形数, 3) になっていません（実際: %s）。" % (tuple(faces.shape),))
+            err.add("array", T("faces does not have the shape (triangle count, 3) (actual: %s).") % (tuple(faces.shape),))
             faces = np.zeros((0, 3), dtype=np.int64)
     m = int(faces.shape[0])
 
@@ -323,7 +325,7 @@ def _inspect(model) -> Tuple[Optional[_Prepared], List[str], List[str]]:
     for i, mat in enumerate(materials):
         fc = getattr(mat, "face_count", None)
         if not _is_int(fc) or fc < 0:
-            err.add("材質", "材質[%d] %s の face_count が 0 以上の整数ではありません（%r）。" % (i, _short(getattr(mat, "name", "")), fc))
+            err.add("material", T("Material[%d] %s: face_count is not an integer of 0 or more (%r).") % (i, _short(getattr(mat, "name", "")), fc))
             counts.append(0)
         else:
             counts.append(int(fc))
@@ -337,32 +339,32 @@ def _inspect(model) -> Tuple[Optional[_Prepared], List[str], List[str]]:
             cum = 0
             for i, c in enumerate(counts):
                 if first < cum + c:
-                    owner = "（材質[%d] %s の面）" % (i, _short(materials[i].name))
+                    owner = T("(a face of material[%d] %s)") % (i, _short(materials[i].name))
                     break
                 cum += c
-            err.add("面", "面の頂点番号が範囲外です（最小 %d、最大 %d、頂点数 %d）。範囲外の面は %d 枚、最初は面 %d %s。"
+            err.add("face", T("Face vertex index is out of range (min %d, max %d, vertex count %d). Faces out of range: %d; first: face %d %s.")
                     % (fmin, fmax, n, int(bad_rows.sum()), first, owner))
         else:
             same = (faces[:, 0] == faces[:, 1]) | (faces[:, 1] == faces[:, 2]) | (faces[:, 0] == faces[:, 2])
             if same.any():
-                warn.add("面", "頂点番号が重複している（つぶれた）面が %d 枚あります（最初は面 %d）。" % (int(same.sum()), int(np.argmax(same))))
+                warn.add("face", T("%d faces repeat a vertex index (degenerate) (first: face %d).") % (int(same.sum()), int(np.argmax(same))))
             if n:
                 used = np.zeros(n, dtype=bool)
                 used[faces.reshape(-1)] = True
                 unused = int((~used).sum())
                 if unused:
-                    warn.add("頂点", "どの面からも使われていない頂点が %d 個あります。" % unused)
+                    warn.add("vertex", T("%d vertices are not used by any face.") % unused)
     elif n:
-        warn.add("頂点", "面が 1 枚もありません（頂点が %d 個あります）。" % n)
+        warn.add("vertex", T('There are %d vertices but no faces.') % n)
 
     if materials or m:
         if sum(counts) != m:
-            err.add("材質", "材質の face_count の合計 %d と面の数 %d が一致しません。" % (sum(counts), m))
+            err.add("material", T("The sum of material face_count (%d) does not match the number of faces (%d).") % (sum(counts), m))
     if m and not materials:
-        err.add("材質", "面が %d 枚ありますが、材質が 1 つもありません。" % m)
+        err.add("material", T("There are %d faces but no materials.") % m)
     for i, c in enumerate(counts):
         if c == 0:
-            warn.add("材質", "材質[%d] %s の面が 0 枚です。" % (i, _short(materials[i].name)))
+            warn.add("material", T("Material[%d] %s has 0 faces.") % (i, _short(materials[i].name)))
 
     # ----- テクスチャ -----
     textures = list(getattr(model, "textures", []) or [])
@@ -370,64 +372,64 @@ def _inspect(model) -> Tuple[Optional[_Prepared], List[str], List[str]]:
     seen_tex: Dict[str, int] = {}
     for i, path in enumerate(textures):
         if not isinstance(path, str):
-            err.add("テクスチャ", "テクスチャ[%d] のパスが文字列ではありません。" % i)
+            err.add("texture", T("Texture[%d]: path is not a string.") % i)
             continue
         if not path:
-            warn.add("テクスチャ", "テクスチャ[%d] のパスが空です。" % i)
+            warn.add("texture", T("Texture[%d]: path is empty.") % i)
             continue
         if "/" in path:
-            err.add("テクスチャ", "テクスチャ[%d] %s のパスに '/' があります。PMX では区切りに '\\' を使います。" % (i, _short(path)))
+            err.add("texture", T("Texture[%d] %s: path contains '/'. PMX uses '\\' as the separator.") % (i, _short(path)))
         if path.startswith("\\") or _ABSOLUTE_WIN.match(path):
-            err.add("テクスチャ", "テクスチャ[%d] %s が絶対パスです。PMX からの相対パスにしてください。" % (i, _short(path)))
+            err.add("texture", T("Texture[%d] %s is an absolute path. Use a path relative to the PMX file.") % (i, _short(path)))
         body = path[2:] if _ABSOLUTE_WIN.match(path) else path
         if _WIN_BAD_CHARS.search(body.replace("\\", "")):
-            err.add("テクスチャ", "テクスチャ[%d] %s に Windows のファイル名に使えない文字があります。" % (i, _short(path)))
+            err.add("texture", T("Texture[%d] %s contains characters not allowed in Windows file names.") % (i, _short(path)))
         if ".." in path.split("\\"):
-            warn.add("テクスチャ", "テクスチャ[%d] %s が親フォルダ(..)を指しています。フォルダを移すと切れます。" % (i, _short(path)))
+            warn.add("texture", T("Texture[%d] %s points to a parent folder (..). The link will break if the folder is moved.") % (i, _short(path)))
         if not _cp932_ok(path):
-            warn.add("テクスチャ", "テクスチャ[%d] %s に cp932 で表せない文字があり、日本語環境以外の MMD で読めない可能性があります。" % (i, _short(path)))
+            warn.add("texture", T("Texture[%d] %s has characters that cp932 cannot represent; MMD on non-Japanese systems may fail to read it.") % (i, _short(path)))
         key = path.lower()
         if key in seen_tex:
-            warn.add("テクスチャ", "テクスチャ[%d] が[%d]と同じパス %s です。" % (i, seen_tex[key], _short(path)))
+            warn.add("texture", T("Texture[%d] has the same path as [%d]: %s.") % (i, seen_tex[key], _short(path)))
         else:
             seen_tex[key] = i
 
     # ----- 材質 -----
     referenced_tex = set()
     for i, mat in enumerate(materials):
-        label = "材質[%d] %s" % (i, _short(getattr(mat, "name", "")))
+        label = T("Material[%d] %s") % (i, _short(getattr(mat, "name", "")))
         if not isinstance(getattr(mat, "name", None), str):
-            err.add("材質", "材質[%d] の名前が文字列ではありません。" % i)
+            err.add("material", T("Material[%d]: name is not a string.") % i)
         for fname, cnt in (("diffuse", 4), ("specular", 3), ("ambient", 3), ("edge_color", 4)):
             if _float_tuple(getattr(mat, fname, None), cnt) is None:
-                err.add("材質", "%s の %s が有限の数値 %d 個ではありません。" % (label, fname, cnt))
+                err.add("material", T("%s: %s is not %d finite numbers.") % (label, fname, cnt))
         for fname in ("shininess", "edge_size"):
             if _float_scalar(getattr(mat, fname, None)) is None:
-                err.add("材質", "%s の %s が有限の数値ではありません。" % (label, fname))
+                err.add("material", T("%s: %s is not a finite number.") % (label, fname))
         for fname in ("texture", "sphere"):
             v = getattr(mat, fname, -1)
             if not _is_int(v) or v < -1 or v >= nt:
-                err.add("材質", "%s の %s 番号 %r がテクスチャ数 %d の範囲外です。" % (label, fname, v, nt))
+                err.add("material", T("%s: %s index %r is out of range for texture count %d.") % (label, fname, v, nt))
             elif v >= 0:
                 referenced_tex.add(int(v))
         mode = getattr(mat, "sphere_mode", 0)
         if not _is_int(mode) or not 0 <= mode <= 3:
-            err.add("材質", "%s の sphere_mode %r は 0〜3 のどれかにしてください。" % (label, mode))
+            err.add("material", T("%s: sphere_mode %r must be one of 0-3.") % (label, mode))
         toon = getattr(mat, "toon", 0)
         if getattr(mat, "toon_shared", True):
             if not _is_int(toon) or not 0 <= toon <= SHARED_TOON_MAX:
-                err.add("材質", "%s の共有トゥーン番号 %r は 0〜%d にしてください。" % (label, toon, SHARED_TOON_MAX))
+                err.add("material", T("%s: shared toon index %r must be 0-%d.") % (label, toon, SHARED_TOON_MAX))
         else:
             if not _is_int(toon) or toon < -1 or toon >= nt:
-                err.add("材質", "%s のトゥーンのテクスチャ番号 %r がテクスチャ数 %d の範囲外です。" % (label, toon, nt))
+                err.add("material", T("%s: toon texture index %r is out of range for texture count %d.") % (label, toon, nt))
             elif toon >= 0:
                 referenced_tex.add(int(toon))
         if not isinstance(getattr(mat, "memo", ""), str):
-            err.add("材質", "%s の memo が文字列ではありません。" % label)
+            err.add("material", T("%s: memo is not a string.") % label)
     if materials:
         unused_tex = [i for i in range(nt) if i not in referenced_tex]
         if unused_tex:
-            warn.add("テクスチャ", "どの材質からも使われていないテクスチャが %d 個あります（例: [%d] %s）。"
+            warn.add("texture", T("%d textures are not used by any material (e.g. [%d] %s).")
                      % (len(unused_tex), unused_tex[0], _short(str(textures[unused_tex[0]]))))
 
     # ----- ボーン -----
@@ -436,27 +438,27 @@ def _inspect(model) -> Tuple[Optional[_Prepared], List[str], List[str]]:
     bone_names: Dict[bytes, int] = {}
     bone_name_raw: Dict[str, int] = {}
     for i, bone in enumerate(bones):
-        label = "ボーン[%d] %s" % (i, _short(getattr(bone, "name", "")))
+        label = T("Bone[%d] %s") % (i, _short(getattr(bone, "name", "")))
         name = getattr(bone, "name", None)
         if not isinstance(name, str):
-            err.add("ボーン", "ボーン[%d] の名前が文字列ではありません。" % i)
+            err.add("bone", T("Bone[%d]: name is not a string.") % i)
             name = ""
-        _check_mmd_name("ボーン", label, name, i, bone_names, bone_name_raw, err, warn)
+        _check_mmd_name("bone", label, name, i, bone_names, bone_name_raw, err, warn)
         if _float_tuple(getattr(bone, "position", None), 3) is None:
-            err.add("ボーン", "%s の position が有限の数値 3 個ではありません。" % label)
+            err.add("bone", T("%s: position is not 3 finite numbers.") % label)
         if _float_tuple(getattr(bone, "tail_offset", None), 3) is None:
-            err.add("ボーン", "%s の tail_offset が有限の数値 3 個ではありません。" % label)
+            err.add("bone", T("%s: tail_offset is not 3 finite numbers.") % label)
         layer = getattr(bone, "layer", 0)
         if not _is_int(layer) or not -(1 << 31) <= layer < (1 << 31):
-            err.add("ボーン", "%s の layer %r が整数ではありません。" % (label, layer))
+            err.add("bone", T("%s: layer %r is not an integer.") % (label, layer))
         parent = getattr(bone, "parent", -1)
         if not _is_int(parent) or parent < -1 or parent >= nb or parent == i:
-            err.add("ボーン", "%s の親 %r がボーン数 %d の範囲外か自分自身です。" % (label, parent, nb))
+            err.add("bone", T("%s: parent %r is out of range for bone count %d, or is the bone itself.") % (label, parent, nb))
             parents.append(-1)
         else:
             parents.append(int(parent))
     if bones and parents[0] != -1:
-        warn.add("ボーン", "ボーン[0] に親があります。ボーン0は「全ての親」（親なし）にしてください。")
+        warn.add("bone", T("Bone[0] has a parent. Bone 0 should be the root bone '全ての親' (no parent)."))  # noqa: i18n
     _check_bone_cycles(parents, bones, err)
 
     # ----- モーフ -----
@@ -465,101 +467,101 @@ def _inspect(model) -> Tuple[Optional[_Prepared], List[str], List[str]]:
     morph_names: Dict[bytes, int] = {}
     morph_name_raw: Dict[str, int] = {}
     for i, morph in enumerate(morphs):
-        label = "モーフ[%d] %s" % (i, _short(getattr(morph, "name", "")))
+        label = T("Morph[%d] %s") % (i, _short(getattr(morph, "name", "")))
         name = getattr(morph, "name", None)
         if not isinstance(name, str):
-            err.add("モーフ", "モーフ[%d] の名前が文字列ではありません。" % i)
+            err.add("morph", T("Morph[%d]: name is not a string.") % i)
             name = ""
-        _check_mmd_name("モーフ", label, name, i, morph_names, morph_name_raw, err, warn)
+        _check_mmd_name("morph", label, name, i, morph_names, morph_name_raw, err, warn)
         panel = getattr(morph, "panel", 4)
         if not _is_int(panel) or not 0 <= panel <= 4:
-            err.add("モーフ", "%s の panel %r は 0〜4 のどれかにしてください（1=眉 2=目 3=口 4=その他）。" % (label, panel))
+            err.add("morph", T("%s: panel %r must be one of 0-4 (1=eyebrow 2=eye 3=mouth 4=other).") % (label, panel))
         for j, off in enumerate(getattr(morph, "offsets", []) or []):
-            olabel = "%s のオフセット[%d]" % (label, j)
+            olabel = T("%s offset[%d]") % (label, j)
             mi = getattr(off, "material", -1)
             if not _is_int(mi) or mi < -1 or mi >= len(materials):
-                err.add("モーフ", "%s の材質番号 %r が材質数 %d の範囲外です。" % (olabel, mi, len(materials)))
+                err.add("morph", T("%s: material index %r is out of range for material count %d.") % (olabel, mi, len(materials)))
             op = getattr(off, "operation", 0)
             if not _is_int(op) or op not in (0, 1):
-                err.add("モーフ", "%s の operation %r は 0(乗算) か 1(加算) にしてください。" % (olabel, op))
+                err.add("morph", T("%s: operation %r must be 0 (multiply) or 1 (add).") % (olabel, op))
             for fname, cnt in (("diffuse", 4), ("specular", 3), ("ambient", 3), ("edge_color", 4),
                                ("texture_factor", 4), ("sphere_factor", 4), ("toon_factor", 4)):
                 if _float_tuple(getattr(off, fname, None), cnt) is None:
-                    err.add("モーフ", "%s の %s が有限の数値 %d 個ではありません。" % (olabel, fname, cnt))
+                    err.add("morph", T("%s: %s is not %d finite numbers.") % (olabel, fname, cnt))
             for fname in ("shininess", "edge_size"):
                 if _float_scalar(getattr(off, fname, None)) is None:
-                    err.add("モーフ", "%s の %s が有限の数値ではありません。" % (olabel, fname))
+                    err.add("morph", T("%s: %s is not a finite number.") % (olabel, fname))
 
     # ----- 表示枠 -----
     frames = list(getattr(model, "display_frames", []) or [])
     in_bone_frame = set()
     in_morph_frame = set()
     if len(frames) < 2:
-        err.add("表示枠", "表示枠が %d 個しかありません。[0]=Root と [1]=表情 が必要です。" % len(frames))
+        err.add("display frame", T("There are only %d display frames. [0]=Root and [1]=the facial expression frame are required.") % len(frames))
     else:
         if frames[0].name != "Root" or not frames[0].special:
-            err.add("表示枠", "表示枠[0] は special=True の \"Root\" にしてください（実際: %s, special=%s）。" % (_short(frames[0].name), frames[0].special))
-        if frames[1].name != "表情" or not frames[1].special:
-            err.add("表示枠", "表示枠[1] は special=True の \"表情\" にしてください（実際: %s, special=%s）。" % (_short(frames[1].name), frames[1].special))
+            err.add("display frame", T("Display frame[0] must be \"Root\" with special=True (actual: %s, special=%s).") % (_short(frames[0].name), frames[0].special))
+        if frames[1].name != "表情" or not frames[1].special:  # noqa: i18n
+            err.add("display frame", T("Display frame[1] must be the facial expression frame with special=True (actual: %s, special=%s).") % (_short(frames[1].name), frames[1].special))
         if bones and (0, 0) not in [(int(t), int(i)) for t, i in frames[0].items if _is_int(t) and _is_int(i)]:
-            err.add("表示枠", "表示枠 Root にボーン0（全ての親）が入っていません。")
+            err.add("display frame", T("Display frame Root does not contain bone 0 (the root bone '全ての親')."))  # noqa: i18n
     frame_names: Dict[str, int] = {}
     for i, frame in enumerate(frames):
-        label = "表示枠[%d] %s" % (i, _short(getattr(frame, "name", "")))
+        label = T("Display frame[%d] %s") % (i, _short(getattr(frame, "name", "")))
         if not isinstance(getattr(frame, "name", None), str):
-            err.add("表示枠", "表示枠[%d] の名前が文字列ではありません。" % i)
+            err.add("display frame", T("Display frame[%d]: name is not a string.") % i)
         if i >= 2 and getattr(frame, "special", False):
-            err.add("表示枠", "%s が special=True です。special は [0] Root と [1] 表情 だけです。" % label)
+            err.add("display frame", T("%s has special=True. Only [0] Root and [1] the facial expression frame are special.") % label)
         if frame.name in frame_names:
-            warn.add("表示枠", "%s が表示枠[%d]と同じ名前です。" % (label, frame_names[frame.name]))
+            warn.add("display frame", T("%s has the same name as display frame[%d].") % (label, frame_names[frame.name]))
         else:
             frame_names[frame.name] = i
         for j, item in enumerate(getattr(frame, "items", []) or []):
             try:
                 kind, idx = item
             except (TypeError, ValueError):
-                err.add("表示枠", "%s の項目[%d] が (種別, 番号) の形ではありません。" % (label, j))
+                err.add("display frame", T("%s: item[%d] is not in the form (type, index).") % (label, j))
                 continue
             if kind == 0:
                 if not _is_int(idx) or not 0 <= idx < nb:
-                    err.add("表示枠", "%s の項目[%d] のボーン番号 %r がボーン数 %d の範囲外です。" % (label, j, idx, nb))
+                    err.add("display frame", T("%s: item[%d] bone index %r is out of range for bone count %d.") % (label, j, idx, nb))
                 elif int(idx) in in_bone_frame:
-                    warn.add("表示枠", "%s: ボーン[%d]が複数の表示枠（または同じ枠に 2 回）に登録されています。" % (label, int(idx)))
+                    warn.add("display frame", T("%s: bone[%d] is registered in more than one display frame (or twice in the same frame).") % (label, int(idx)))
                 else:
                     in_bone_frame.add(int(idx))
             elif kind == 1:
                 if not _is_int(idx) or not 0 <= idx < nm:
-                    err.add("表示枠", "%s の項目[%d] のモーフ番号 %r がモーフ数 %d の範囲外です。" % (label, j, idx, nm))
+                    err.add("display frame", T("%s: item[%d] morph index %r is out of range for morph count %d.") % (label, j, idx, nm))
                 elif int(idx) in in_morph_frame:
-                    warn.add("表示枠", "%s: モーフ[%d]が複数の表示枠（または同じ枠に 2 回）に登録されています。" % (label, int(idx)))
+                    warn.add("display frame", T("%s: morph[%d] is registered in more than one display frame (or twice in the same frame).") % (label, int(idx)))
                 else:
                     in_morph_frame.add(int(idx))
             else:
-                err.add("表示枠", "%s の項目[%d] の種別 %r は 0(ボーン) か 1(モーフ) にしてください。" % (label, j, kind))
+                err.add("display frame", T("%s: item[%d] type %r must be 0 (bone) or 1 (morph).") % (label, j, kind))
     for i in range(nb):
         if i not in in_bone_frame:
-            warn.add("表示枠", "ボーン[%d] %s がどの表示枠にも登録されていません。MMD のボーン選択に出ず、動かせません。" % (i, _short(bones[i].name)))
+            warn.add("display frame", T("Bone[%d] %s is not in any display frame. It will not appear in MMD's bone selection and cannot be moved.") % (i, _short(bones[i].name)))
     for i in range(nm):
         if i not in in_morph_frame:
-            warn.add("表示枠", "モーフ[%d] %s がどの表示枠にも登録されていません。MMD のモーフ操作に出ません。" % (i, _short(morphs[i].name)))
+            warn.add("display frame", T("Morph[%d] %s is not in any display frame. It will not appear in MMD's 'Facial Manipulation' panel.") % (i, _short(morphs[i].name)))
 
     # ----- 文字列がエンコードできるか -----
-    for label, text in (("モデル名", getattr(model, "name", "")), ("英語モデル名", getattr(model, "name_e", "")),
-                        ("コメント", getattr(model, "comment", "")), ("英語コメント", getattr(model, "comment_e", ""))):
+    for label, text in ((T("Model name"), getattr(model, "name", "")), (T("English model name"), getattr(model, "name_e", "")),
+                        (T("Comment"), getattr(model, "comment", "")), (T("English comment"), getattr(model, "comment_e", ""))):
         _check_text(label, text, err)
     for i, mat in enumerate(materials):
-        _check_text("材質[%d]の名前" % i, getattr(mat, "name", ""), err)
-        _check_text("材質[%d]の英語名" % i, getattr(mat, "name_e", ""), err)
+        _check_text(T("Name of material[%d]") % i, getattr(mat, "name", ""), err)
+        _check_text(T("English name of material[%d]") % i, getattr(mat, "name_e", ""), err)
     for i, bone in enumerate(bones):
-        _check_text("ボーン[%d]の英語名" % i, getattr(bone, "name_e", ""), err)
+        _check_text(T("English name of bone[%d]") % i, getattr(bone, "name_e", ""), err)
     for i, morph in enumerate(morphs):
-        _check_text("モーフ[%d]の英語名" % i, getattr(morph, "name_e", ""), err)
+        _check_text(T("English name of morph[%d]") % i, getattr(morph, "name_e", ""), err)
     for i, frame in enumerate(frames):
-        _check_text("表示枠[%d]の名前" % i, getattr(frame, "name", ""), err)
-        _check_text("表示枠[%d]の英語名" % i, getattr(frame, "name_e", ""), err)
+        _check_text(T("Name of display frame[%d]") % i, getattr(frame, "name", ""), err)
+        _check_text(T("English name of display frame[%d]") % i, getattr(frame, "name_e", ""), err)
     for i, path in enumerate(textures):
         if isinstance(path, str):
-            _check_text("テクスチャ[%d]のパス" % i, path, err)
+            _check_text(T("Path of texture[%d]") % i, path, err)
 
     errors = err.result()
     prepared = None
@@ -576,30 +578,30 @@ def _inspect(model) -> Tuple[Optional[_Prepared], List[str], List[str]]:
 
 def _check_text(label: str, text, sink: _Sink) -> None:
     if not isinstance(text, str):
-        sink.add("文字列", "%s が文字列ではありません。" % label)
+        sink.add("string", T("%s is not a string.") % label)
         return
     try:
         text.encode("utf-16-le")
     except UnicodeEncodeError:
-        sink.add("文字列", "%s に UTF-16 にできない文字（単独のサロゲート）があります。" % label)
+        sink.add("string", T("%s contains a character that cannot be encoded in UTF-16 (lone surrogate).") % label)
 
 
 def _check_mmd_name(kind: str, label: str, name: str, index: int,
                     by_bytes: Dict[bytes, int], by_raw: Dict[str, int], err: _Sink, warn: _Sink) -> None:
     """ボーン名・モーフ名の規則（空でない・重複しない・cp932 で 15 バイト以内）。"""
     if name == "":
-        err.add(kind, "%s の名前が空です。" % label)
+        err.add(kind, T("%s: name is empty.") % label)
         return
     encoded = mmd_name_bytes(name)
     if len(encoded) > MMD_NAME_LIMIT:
-        err.add(kind, "%s の名前が cp932 で %d バイトあり、%d バイトを超えています（VMD モーションの名前欄に入りません）。"
+        err.add(kind, T("%s: name is %d bytes in cp932, over the %d-byte limit (it does not fit the name field of a VMD motion).")
                 % (label, len(encoded), MMD_NAME_LIMIT))
     if not _cp932_ok(name):
-        warn.add(kind, "%s の名前に cp932 で表せない文字があり、VMD では '?' に置き換わります。" % label)
+        warn.add(kind, T("%s: name has characters that cp932 cannot represent; they become '?' in VMD.") % label)
     if name in by_raw:
-        err.add(kind, "%s の名前が%s[%d]と重複しています。" % (label, kind, by_raw[name]))
+        err.add(kind, T("The name of %s duplicates %s[%d].") % (label, T(kind), by_raw[name]))
     elif encoded in by_bytes:
-        err.add(kind, "%s の名前が%s[%d]と cp932 に直すと同じになります（VMD では区別できません）。" % (label, kind, by_bytes[encoded]))
+        err.add(kind, T("The name of %s becomes identical to %s[%d] in cp932 (VMD cannot tell them apart).") % (label, T(kind), by_bytes[encoded]))
     by_raw.setdefault(name, index)
     by_bytes.setdefault(encoded, index)
 
@@ -616,7 +618,7 @@ def _check_bone_cycles(parents: Sequence[int], bones: Sequence, err: _Sink) -> N
             path.append(cur)
             cur = parents[cur]
         if cur != -1 and state[cur] == 1:
-            err.add("ボーン", "ボーンの親子が輪になっています（ボーン[%d] %s を含む）。" % (cur, _short(bones[cur].name)))
+            err.add("bone", T("Bone parenting forms a loop (includes bone[%d] %s).") % (cur, _short(bones[cur].name)))
         for p in path:
             state[p] = 2
 
@@ -776,16 +778,16 @@ def to_bytes(model, strict: bool = False) -> bytes:
 def _raise_if_bad(errors: List[str], warnings: List[str], strict: bool) -> None:
     problems = list(errors)
     if strict:
-        problems += ["（警告をエラー扱い）" + w for w in warnings]
+        problems += [T("(warning treated as error) ") + w for w in warnings]
     if problems:
-        raise ValueError("PMX に書き出せないデータです（%d 件）:\n" % len(problems)
+        raise ValueError(T("This data cannot be written to PMX (%d problems):\n") % len(problems)
                          + "\n".join(" - " + p for p in problems))
 
 
 def save(path, model, strict: bool = False) -> SaveInfo:
     """model を PMX 2.0 として path に書く。
 
-    書く前に検査し、エラーがあれば ValueError（日本語）で止める（ファイルは作らない）。
+    書く前に検査し、エラーがあれば ValueError で止める（ファイルは作らない）。
     strict=True のときは警告もエラー扱いにする。
     書き出しは一時ファイルに行ってから置き換えるので、途中で失敗しても壊れたファイルは残らない。
     """

@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "stage2pmx"
-version = "0.2.1"
+version = "0.2.2"
 name = "Stage to PMX"
 tagline = "Export an MMD stage to PMX in one click without MMD Tools"
 maintainer = "ta402-2"

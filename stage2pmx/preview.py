@@ -30,7 +30,7 @@ preview.py
 """
 
 import argparse
-import importlib.util
+import importlib
 import json
 import math
 import os
@@ -38,16 +38,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 
 import numpy as np
 
-PREVIEW_FILES = {
-    "before": "プレビュー_変換前.png",
-    "after": "プレビュー_変換後.png",
-    "compare": "プレビュー_比較.png",
-}
 WIDTH, HEIGHT = 960, 540
 DEFAULT_TIMEOUT_SEC = 120.0          # 全体の上限(環境変数 S2P_PREVIEW_TIMEOUT_SEC で変えられる)
 MAX_VERTICES = 4_000_000             # これを超える巨大なステージは、描く側のメモリが心配なのでプレビューを省く(環境変数 S2P_PREVIEW_MAX_VERTICES)
@@ -61,13 +55,33 @@ class PreviewError(RuntimeError):
     pass
 
 
+# 翻訳関数(描画の子プロセス用)。_worker がパッケージを読んだあと i18n.T に差し替える。
+# 親側の関数は、それぞれの中で from .i18n import T する。
+T = lambda s: s  # noqa: E731
+
+
 # ===========================================================================
 # 親(変換を行っているプロセス)側
 # ===========================================================================
 
+def preview_files():
+    """出力フォルダに置くプレビュー画像のファイル名。言語が決まったあとに呼ぶ。"""
+    from .i18n import T
+    return {
+        "before": T("preview_before.png"),
+        "after": T("preview_after.png"),
+        "compare": T("preview_compare.png"),
+    }
+
+
 def remove_previews(out_dir):
-    """前回のプレビュー画像を消す(今回の結果と食い違う画像が残らないように)。"""
-    for name in PREVIEW_FILES.values():
+    """前回のプレビュー画像を消す(今回の結果と食い違う画像が残らないように)。前回と言語が違っても残らないよう、英語名と日本語名の両方を消す。"""
+    from .i18n_ja import JA
+    names = set()
+    for en in ("preview_before.png", "preview_after.png", "preview_compare.png"):
+        names.add(en)
+        names.add(JA.get(en, en))
+    for name in names:
         p = os.path.join(out_dir, name)
         if os.path.isfile(p):
             try:
@@ -86,17 +100,19 @@ def _popen_kwargs():
 def _run_worker(engine, timeout, blend, pmx_files, tmp, opts, log):
     """描画の子プロセスを1回走らせる。戻り値 (成功したか, 説明, 結果の dict)。"""
     import bpy
-    cmd = [bpy.app.binary_path, "-b", blend, "--factory-startup", "--python-exit-code", "1", "-P", _THIS, "--",
+    from .i18n import T
+    cmd = [bpy.app.binary_path, "-b", blend, "--factory-startup", "--python-use-system-env", "--python-exit-code", "1", "-P", _THIS, "--",
            "--out-dir", tmp, "--engine", engine, "--scale", repr(float(opts.scale)), "--timeout", str(int(max(5, timeout)))]
     for p in pmx_files:
         cmd += ["--pmx", p]
     if opts.include_hidden:
         cmd.append("--include-hidden")
+    from .i18n import language
+    cmd += ["--lang", language()]
     result_json = os.path.join(tmp, "result_%s.json" % engine)
     log_path = os.path.join(tmp, "worker_%s.log" % engine)
-    env = os.environ.copy()
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["PYTHONUTF8"] = "1"
+    from .util import child_env
+    env = child_env(_PKG_DIR)
     cmd += ["--result", result_json]
     t0 = time.time()
     try:
@@ -110,9 +126,9 @@ def _run_worker(engine, timeout, blend, pmx_files, tmp, opts, log):
                     proc.wait(timeout=10)
                 except Exception:  # noqa: BLE001
                     pass
-                return False, "時間切れ(%d秒)" % int(timeout), None
+                return False, T("timed out (%d s)") % int(timeout), None
     except OSError as exc:
-        return False, "描画用の Blender を起動できませんでした: %s" % exc, None
+        return False, T("Could not start Blender for rendering: %s") % exc, None
     data = None
     if os.path.isfile(result_json):
         try:
@@ -121,9 +137,9 @@ def _run_worker(engine, timeout, blend, pmx_files, tmp, opts, log):
         except (OSError, ValueError):
             data = None
     if proc.returncode == 0 and data and data.get("ok"):
-        log("プレビュー: %s で描きました(%.1f秒)" % (engine, time.time() - t0))
+        log(T("Preview: rendered with %s (%.1f s)") % (engine, time.time() - t0))
         return True, "", data
-    why = (data or {}).get("error") or ("描画用の Blender が異常終了しました(終了コード %s)" % proc.returncode)
+    why = (data or {}).get("error") or (T("Blender for rendering exited abnormally (exit code %s)") % proc.returncode)
     return False, str(why).splitlines()[0][:200], data
 
 
@@ -131,20 +147,21 @@ def make_previews(context, out_dir, result, opts, log=None):
     """変換前後のプレビュー画像を out_dir に作る。戻り値 {"before","after","compare","engine"}(画像のパス)。
     失敗したら PreviewError を投げる(呼び出し側が「作れなかった」とレポートに一言出す。変換自体は成功のまま)。"""
     import bpy
+    from .i18n import T
     log = log or (lambda m: None)
     pmx_files = [p for p in result.get("pmx_files", []) if os.path.isfile(p)]
     if not pmx_files:
-        raise PreviewError("PMX が無いため")
+        raise PreviewError(T("there is no PMX"))
     try:
         max_v = int(os.environ.get("S2P_PREVIEW_MAX_VERTICES", MAX_VERTICES))
     except ValueError:
         max_v = MAX_VERTICES
     n_v = int((result.get("counts") or {}).get("vertices", 0))
     if n_v > max_v:
-        raise PreviewError("頂点が %d 個と非常に多いため、プレビュー画像は省略しました" % n_v)
+        raise PreviewError(T("Preview images were skipped because the vertex count is very large (%d)") % n_v)
     blend = bpy.data.filepath
     if not blend or not os.path.isfile(blend):
-        raise PreviewError("元の .blend の場所が分からないため")
+        raise PreviewError(T("the location of the original .blend is unknown"))
     try:
         total = float(os.environ.get("S2P_PREVIEW_TIMEOUT_SEC", DEFAULT_TIMEOUT_SEC))
     except ValueError:
@@ -164,20 +181,20 @@ def make_previews(context, out_dir, result, opts, log=None):
         for k, engine in enumerate(engines):
             remaining = deadline - time.time()
             if remaining < 0.2:
-                problems.append("%s: 時間切れ" % engine)
+                problems.append(T("%s: timed out") % engine)
                 break
             budget = remaining * EEVEE_SHARE if k < len(engines) - 1 else remaining
             ok, why, data = _run_worker(engine, budget, blend, pmx_files, tmp, opts, log)
             if not ok:
                 problems.append("%s: %s" % (engine, why))
-                log("プレビュー: %s で描けませんでした(%s)" % (engine, why))
+                log(T("Preview: could not render with %s (%s)") % (engine, why))
                 continue
             out = {}
             try:
-                for key, final in PREVIEW_FILES.items():
+                for key, final in preview_files().items():
                     src = (data.get("files") or {}).get(key)
                     if not src or not os.path.isfile(src):
-                        raise PreviewError("描画の結果の画像が見つかりません(%s)" % key)
+                        raise PreviewError(T("the rendered image was not found (%s)") % key)
                     dst = os.path.join(out_dir, final)
                     try:
                         os.replace(src, dst)
@@ -190,7 +207,7 @@ def make_previews(context, out_dir, result, opts, log=None):
             out["engine"] = data.get("engine", engine)
             out["view"] = data.get("view", "overview")
             return out
-        raise PreviewError("、".join(problems) or "原因不明")
+        raise PreviewError(T(", ").join(problems) or T("unknown cause"))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -350,12 +367,12 @@ def _scene_camera_view(scene, points):
         half_tan, ortho_half = (tw, th), None
     cov = camera_coverage(points, mw, half_tan, ortho_half, near=float(cd.clip_start))
     if cov < CAMERA_MIN_COVERAGE:
-        _log("シーンのカメラ『%s』には PMX の頂点の %.0f%% しか写らないため、ステージ全体を写す視点にします" % (cob.name, cov * 100))
+        _log(T("Scene camera '%s' sees only %.0f%% of the PMX vertices, so a view of the whole stage is used") % (cob.name, cov * 100))
         return None
     pts = np.asarray(points, dtype=np.float64).reshape(-1, 3)
     pts = pts[np.isfinite(pts).all(axis=1)]
     far_need = float(np.linalg.norm(pts - mw[:3, 3], axis=1).max()) * 1.2 if len(pts) else 0.0
-    _log("シーンのカメラ『%s』の視点で描きます(PMX の頂点の %.0f%% が写ります)" % (cob.name, cov * 100))
+    _log(T("Rendering from scene camera '%s' (%.0f%% of the PMX vertices are visible)") % (cob.name, cov * 100))
     return {"src": cob, "name": cob.name, "res": res, "coverage": cov, "far_need": far_need}
 
 
@@ -418,15 +435,14 @@ def compose_compare(before, after, label_a="BEFORE (BLENDER)", label_b="AFTER (P
 # 描画の子プロセス側
 # ===========================================================================
 
-def _load_package():
-    if "stage2pmx" in sys.modules and hasattr(sys.modules["stage2pmx"], "__path__"):
-        return sys.modules["stage2pmx"]
-    spec = importlib.util.spec_from_file_location(
-        "stage2pmx", os.path.join(_PKG_DIR, "__init__.py"), submodule_search_locations=[_PKG_DIR])
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["stage2pmx"] = mod
-    spec.loader.exec_module(mod)
-    return mod
+def _import_package():
+    """このファイルが入っているパッケージを通常の import で読む(親が PYTHONPATH と --python-use-system-env を付けて起動している。util.child_env)。"""
+    name = os.path.basename(_PKG_DIR)
+    try:
+        return importlib.import_module(name)
+    except ImportError:
+        print("[stage2pmx preview][ERROR] Cannot load the package '%s' (PYTHONPATH must include '%s')" % (name, os.path.dirname(_PKG_DIR)))
+        raise SystemExit(2)
 
 
 def _log(msg):
@@ -450,7 +466,7 @@ def _engine_id(kind):
     for it in items:
         if it.startswith("BLENDER_EEVEE"):      # 4.2 は NEXT 付き、4.1 以前・5.x は付かない。名前に頼らず探す
             return it
-    raise RuntimeError("EEVEE がこの Blender にありません")
+    raise RuntimeError(T("This Blender has no EEVEE"))
 
 
 def _pmx_points(models, scale):
@@ -801,7 +817,7 @@ def _make_pmx_material(i, pm, img):
 def _build_after(scene, models, pmx_paths, scale):
     """変換後の PMX から、描くためのシーン(メッシュ + 材質)を組み立てる。"""
     import bpy
-    from stage2pmx import pmx_reader      # スクリプトとして動くときも使えるよう、相対ではなく絶対の import
+    pmx_reader = importlib.import_module(_import_package().__name__ + ".pmx_reader")      # スクリプトとして動くときも使えるよう、相対ではなく通常の import
     img_cache = {}
 
     def load_img(pmx_path, rel):
@@ -834,7 +850,7 @@ def _render(scene):
     import bpy
     bpy.ops.render.render(write_still=True, scene=scene.name)
     if not os.path.isfile(scene.render.filepath) or os.path.getsize(scene.render.filepath) == 0:
-        raise RuntimeError("描画したのに画像ができませんでした")
+        raise RuntimeError(T("Rendering finished but no image was produced"))
 
 
 def _read_rgba(path):
@@ -863,15 +879,19 @@ def _write_rgba(path, arr):
 
 
 def _worker(args):
+    global T
     import bpy
-    _load_package()
-    from stage2pmx import collect as collect_mod
-    from stage2pmx import pmx_reader
+    pkg = _import_package()
+    i18n = importlib.import_module(pkg.__name__ + ".i18n")
+    i18n.set_language(args.lang)
+    T = i18n.T
+    collect_mod = importlib.import_module(pkg.__name__ + ".collect")
+    pmx_reader = importlib.import_module(pkg.__name__ + ".pmx_reader")
 
     t0 = time.time()
     scale = float(args.scale)
     models = [pmx_reader.load(p) for p in args.pmx]
-    _log("PMX を読みました(%d個、%.1f秒)" % (len(models), time.time() - t0))
+    _log(T("Read the PMX (files: %d, %.1f s)") % (len(models), time.time() - t0))
     points = _pmx_points(models, scale)
     cam = None
     view = "overview"
@@ -880,14 +900,14 @@ def _worker(args):
     except Exception as exc:  # noqa: BLE001
         import traceback
         traceback.print_exc()
-        _log("シーンのカメラを使えませんでした(%s)。ステージ全体を写す視点にします" % exc)
+        _log(T("Could not use the scene camera (%s). Using a view of the whole stage") % exc)
         cam = None
     if cam is not None:
         view = "camera:" + cam["name"]
     else:
         cam = frame_camera(points)
     engine_id = _engine_id(args.engine)
-    _log("エンジン: %s / 視点: %s" % (engine_id, view))
+    _log(T("Engine: %s / view: %s") % (engine_id, view))
 
     out = {"before": os.path.join(args.out_dir, "before.png"),
            "after": os.path.join(args.out_dir, "after.png"),
@@ -903,7 +923,7 @@ def _worker(args):
     _setup_scene(scene, cam, engine_id, out["before"], big=big)
     t1 = time.time()
     _render(scene)
-    _log("変換前を描きました(%.1f秒)" % (time.time() - t1))
+    _log(T("Rendered the before image (%.1f s)") % (time.time() - t1))
 
     # --- 変換後(PMX) ---
     scene2 = bpy.data.scenes.new("s2p_preview_after")
@@ -911,19 +931,18 @@ def _worker(args):
     _setup_scene(scene2, cam, engine_id, out["after"], big=big)
     t2 = time.time()
     _render(scene2)
-    _log("変換後を描きました(%.1f秒)" % (time.time() - t2))
+    _log(T("Rendered the after image (%.1f s)") % (time.time() - t2))
 
     # --- 比較(左右に並べる) ---
     a, b = _read_rgba(out["before"]), _read_rgba(out["after"])
     if a.shape != b.shape:
-        raise RuntimeError("変換前後の画像の大きさが違います")
+        raise RuntimeError(T("The before and after images have different sizes"))
     _write_rgba(out["compare"], compose_compare(a, b))
     return {"ok": True, "engine": "EEVEE" if engine_id.startswith("BLENDER_EEVEE") else "WORKBENCH",
             "view": view, "files": out, "seconds": round(time.time() - t0, 1)}
 
 
 def _worker_main():
-    sys.dont_write_bytecode = True      # 描画専用の使い捨てプロセス。成果物のフォルダに __pycache__ を作らない
     argv = sys.argv
     argv = argv[argv.index("--") + 1:] if "--" in argv else []
     p = argparse.ArgumentParser(prog="stage2pmx preview")
@@ -934,13 +953,11 @@ def _worker_main():
     p.add_argument("--include-hidden", action="store_true")
     p.add_argument("--timeout", type=int, default=120)
     p.add_argument("--result", default=None)
+    p.add_argument("--lang", choices=["auto", "en", "ja"], default="en")
     args = p.parse_args(argv)
     result_path = args.result or os.path.join(args.out_dir, "result.json")
 
-    # 親が先に終わっても居座らないよう、自分でも時間で打ち切る
-    wd = threading.Timer(args.timeout + 15, lambda: os._exit(3))
-    wd.daemon = True
-    wd.start()
+    # 時間切れは親(_run_worker)が proc.wait(timeout) で見張って止める(子はスレッドを使わない)
     try:
         res = _worker(args)
         code = 0

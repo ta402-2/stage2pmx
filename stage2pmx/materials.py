@@ -20,6 +20,7 @@ import math
 import bpy
 import numpy as np
 
+from .i18n import T
 from .images import split_name
 
 KIND_SIMPLE = "SIMPLE_IMAGE"
@@ -38,7 +39,7 @@ DRAW_TRANSLUCENT = 2  # 半透明
 # 既定値（v0.1 と同じ考え方。MMD Tools のエクスポータが書く既定値に合わせている）
 DEFAULT_SPECULAR = (0.2, 0.2, 0.2)
 DEFAULT_SHININESS = 5.0
-NONE_MATERIAL_NAME = "(材質なし)"
+NONE_MATERIAL_NAME = "(材質なし)"  # noqa: i18n
 GRAY = (0.8, 0.8, 0.8)
 
 _VERSION_5 = bpy.app.version >= (5, 0, 0)
@@ -93,31 +94,31 @@ def node_tree_of(mat):
     return nt if getattr(mat, "use_nodes", True) else None   # use_nodes は 6.0 で削除予定
 
 
-# ノードの名前(英語の表示名)を、初心者に意味が通る日本語つきの名前にする
+# ノードの名前(英語の表示名)を、初心者に意味が通る説明つきの名前にする(日本語は i18n の辞書で)
 _NODE_JA = {
-    "Group": "ノードグループ(Group)",
-    "Mix": "色のミックス(Mix)",
-    "Mix Shader": "シェーダーのミックス(Mix Shader)",
-    "Add Shader": "シェーダーの足し算(Add Shader)",
-    "Color Attribute": "頂点カラー(Color Attribute)",
-    "Color Ramp": "カラーランプ(Color Ramp)",
-    "Noise Texture": "ノイズ模様(Noise Texture)",
-    "Voronoi Texture": "ボロノイ模様(Voronoi Texture)",
-    "Checker Texture": "市松模様(Checker Texture)",
-    "Brick Texture": "レンガ模様(Brick Texture)",
-    "Gradient Texture": "グラデーション(Gradient Texture)",
-    "Wave Texture": "波模様(Wave Texture)",
-    "Magic Texture": "マジック模様(Magic Texture)",
-    "Gabor Texture": "ガボール模様(Gabor Texture)",
-    "Image Texture": "画像(Image Texture)",
-    "Texture Coordinate": "テクスチャ座標(Texture Coordinate)",
-    "Attribute": "アトリビュート(Attribute)",
-    "Hue/Saturation/Value": "色相・彩度・明度(Hue/Saturation/Value)",
-    "Invert Color": "色の反転(Invert Color)",
-    "Bright/Contrast": "明るさ・コントラスト(Bright/Contrast)",
-    "Math": "計算(Math)",
-    "Separate Color": "色の分解(Separate Color)",
-    "Combine Color": "色の合成(Combine Color)",
+    "Group": "'Group' node (node group)",
+    "Mix": "'Mix' node (color mix)",
+    "Mix Shader": "'Mix Shader' node",
+    "Add Shader": "'Add Shader' node",
+    "Color Attribute": "'Color Attribute' node (vertex colors)",
+    "Color Ramp": "'Color Ramp' node",
+    "Noise Texture": "'Noise Texture' node",
+    "Voronoi Texture": "'Voronoi Texture' node",
+    "Checker Texture": "'Checker Texture' node",
+    "Brick Texture": "'Brick Texture' node",
+    "Gradient Texture": "'Gradient Texture' node",
+    "Wave Texture": "'Wave Texture' node",
+    "Magic Texture": "'Magic Texture' node",
+    "Gabor Texture": "'Gabor Texture' node",
+    "Image Texture": "'Image Texture' node",
+    "Texture Coordinate": "'Texture Coordinate' node",
+    "Attribute": "'Attribute' node",
+    "Hue/Saturation/Value": "'Hue/Saturation/Value' node",
+    "Invert Color": "'Invert Color' node",
+    "Bright/Contrast": "'Bright/Contrast' node",
+    "Math": "'Math' node",
+    "Separate Color": "'Separate Color' node",
+    "Combine Color": "'Combine Color' node",
 }
 
 
@@ -126,7 +127,7 @@ def _node_label(node):
         label = node.bl_label or node.bl_idname
     except Exception:  # noqa: BLE001
         label = node.bl_idname
-    return _NODE_JA.get(label, label)
+    return T(_NODE_JA[label]) if label in _NODE_JA else label
 
 
 # ---------------------------------------------------------------------------
@@ -162,7 +163,7 @@ def _analyze_surface(node, depth=0):
                  reasons（画像1枚で表せない理由）, transmission（Principled の透過率）"""
     res = {"color_input": None, "alpha": _alpha_const(1.0), "reasons": [], "transmission": 0.0, "node": node}
     if node is None or depth > 8:
-        res["reasons"].append("表面シェーダーが見つかりません")
+        res["reasons"].append(T("Surface shader not found"))
         return res
     bl = node.bl_idname
 
@@ -216,7 +217,7 @@ def _analyze_surface(node, depth=0):
             res["alpha"] = _alpha_const(0.0)
             return res
         # 透明を混ぜない（不透明どうしの Mix/Add）。1つの色では表せない
-        res["reasons"].append("%s で複数のシェーダーを混ぜています" % _node_label(node))
+        res["reasons"].append(T('the %s mixes multiple shaders') % _node_label(node))
         return res
 
     if bl == _TRANSPARENT_BSDF:
@@ -243,7 +244,7 @@ def _analyze_surface(node, depth=0):
         res["color_input"] = ci
         return res
 
-    res["reasons"].append("%s（ノードグループ等）で色を作っています" % _node_label(node))
+    res["reasons"].append(T('the color comes from the %s (a node group or similar)') % _node_label(node))
     return res
 
 
@@ -281,11 +282,11 @@ def _trace_vector(tex_node):
     if node.bl_idname == "ShaderNodeMapping":
         mp = node
         if mp.vector_type not in ("POINT", "TEXTURE", "VECTOR"):
-            return False, None, None, "Mapping ノードの種類(%s)に対応していません" % mp.vector_type
+            return False, None, None, T("Unsupported Mapping node type (%s)") % mp.vector_type
         for nm in ("Location", "Rotation", "Scale"):
             s = mp.inputs.get(nm)
             if s is not None and s.is_linked:
-                return False, None, None, "Mapping ノードの値が別のノードで動かされています"
+                return False, None, None, T("Mapping node values are driven by another node")
         def _v(nm, default):
             s = mp.inputs.get(nm)
             return tuple(float(x) for x in s.default_value) if s is not None else default
@@ -304,8 +305,8 @@ def _trace_vector(tex_node):
     if node.bl_idname == "ShaderNodeTexCoord":
         if fs.name == "UV":
             return True, None, mapping, ""
-        return False, None, None, "テクスチャ座標に『%s』を使っています(UVではありません)" % fs.name
-    return False, None, None, "画像の貼り付け位置を %s で作っています" % _node_label(node)
+        return False, None, None, T("Texture coordinate '%s' is used (not UV)") % fs.name
+    return False, None, None, T('the image placement is computed by the %s') % _node_label(node)
 
 
 def apply_mapping(uv, m):
@@ -488,7 +489,7 @@ def classify(mat):
     # ---- 色 ----
     if sa["reasons"] or sa["color_input"] is None:
         info.kind = KIND_COMPLEX
-        info.reasons.extend(sa["reasons"] or ["色の入力が見つかりません"])
+        info.reasons.extend(sa["reasons"] or [T("Color input not found")])
     else:
         ci = sa["color_input"]
         cr = _resolve_link(ci)
@@ -503,11 +504,11 @@ def classify(mat):
                 info.image = node.image
                 why = None
                 if fs.name != "Color":
-                    why = "画像の『%s』出力を色に使っています" % fs.name
+                    why = T("The '%s' output of an image is used as the color") % fs.name
                 elif node.image is not None and node.image.source in ("MOVIE", "SEQUENCE", "TILED", "VIEWER"):
-                    why = "画像の種類(%s)は画像1枚にできません" % node.image.source
+                    why = T("This image type (%s) cannot be written as a single image") % node.image.source
                 elif getattr(node, "projection", "FLAT") != "FLAT":
-                    why = "画像の投影方法(%s)がFLATではありません" % node.projection
+                    why = T("The image projection (%s) is not FLAT") % node.projection
                 else:
                     ok, uvn, mapping, vwhy = _trace_vector(node)
                     if not ok:
@@ -523,7 +524,7 @@ def classify(mat):
                     info.kind = KIND_SIMPLE
             else:
                 info.kind = KIND_COMPLEX
-                info.reasons.append("色を %s で作っています" % _node_label(node))
+                info.reasons.append(T('the color comes from the %s') % _node_label(node))
 
     # ---- 発光(Principled の Emission) ----
     # 発光色が付いている単色の材質(ネオン・ランプ・照明パネル等)は、PMXに発光が無いので発光色を色として使う。
@@ -538,7 +539,7 @@ def classify(mat):
             strength = float(es.default_value) if es is not None else 1.0
             if max(e) > 0.05 and (max(info.flat_color) < 0.15 or strength * max(e) >= 1.0):
                 info.flat_color = e
-                info.notes.append("発光色を色として使用")
+                info.notes.append("発光色を色として使用")  # noqa: i18n
 
     # ---- アルファ ----
     al = sa["alpha"]
@@ -568,7 +569,7 @@ def classify(mat):
             info.alpha_bake = al
             if info.kind != KIND_COMPLEX:
                 info.kind = KIND_COMPLEX
-            info.reasons.append("透明度を画像のアルファ以外（別の画像や計算）で決めています")
+            info.reasons.append(T("Transparency comes from something other than the image alpha (another image or a calculation)"))
     return info
 
 
@@ -672,7 +673,7 @@ class Resolver:
         n = len(todo)
         if self.plan_mode or n == 0:
             for i in range(n):
-                self.notes.progress(30 + 40 * i / max(1, n), "模様を画像にしています(%d/%d)" % (i + 1, n))
+                self.notes.progress(30 + 40 * i / max(1, n), T("Baking materials (%d/%d)") % (i + 1, n))
             return
         import contextlib
         import os
@@ -690,7 +691,7 @@ class Resolver:
         iso = contextlib.nullcontext() if self.opts.bake_lighting else bake.isolated_scene(self.context)
         with iso:
             for i, (g, targets) in enumerate(todo):
-                self.notes.progress(30 + 40 * i / max(1, n), "模様を画像にしています(%d/%d)" % (i + 1, n))
+                self.notes.progress(30 + 40 * i / max(1, n), T("Baking materials (%d/%d)") % (i + 1, n))
                 if time.time() - t0 > budget:
                     # 上限を超えた: 残りは単色にして先へ進む（まとめて1件、下で報告する）
                     for slot, inf in targets:
@@ -716,34 +717,39 @@ class Resolver:
                         self.stats["bake_failed"] += 1
         if auto_up:
             from .options import MAX_BAKE_SIZE
-            items = ["『%s』の材質『%s』→ %dpx(幅 %.0fm)" % (gn, mn, px, ext) for gn, mn, px, ext in auto_up]
+            items = [T("'%s' material '%s' → %dpx (%.0fm wide)") % (gn, mn, px, ext) for gn, mn, px, ext in auto_up]
             self.notes.fixed(
-                "大きいオブジェクトの模様がぼやけないよう、ベイク画像を自動で大きくしました(目安 1px ≈ %.1fcm、上限 %dpx): %s%s。"
-                "細かさはサイドバー(Nキー)の『Stage→PMX』→『詳細設定』→『ベイクの細かさ(cm/px)』で変えられます(コマンドラインでは --bake-detail。0 で自動調整なし)"
-                % (detail_cm, MAX_BAKE_SIZE, "、".join(items[:6]), " ほか%d件" % (len(items) - 6) if len(items) > 6 else ""))
+                T("Bake images were enlarged automatically so that patterns on large objects do not look blurry (target 1px ≈ "
+                    "%.1fcm, max %dpx): %s%s. You can change the detail in the sidebar (N key) under 'Stage→PMX' → 'Advanced "
+                    "settings' → 'Bake detail (cm/px)' (command line: --bake-detail; 0 turns automatic sizing off)")
+                % (detail_cm, MAX_BAKE_SIZE, T(", ").join(items[:6]), T(" and %d more items") % (len(items) - 6) if len(items) > 6 else ""))
             if len(items) > 6:
-                self.notes.detail("ベイク画像を自動で大きくした材質", items)
+                self.notes.detail(T("Materials whose bake images were enlarged automatically"), items)
         if coarse:
             from .options import MAX_BAKE_SIZE
-            items = ["『%s』の材質『%s』(幅 %.0fm → 1px ≈ %.1fcm)" % (gn, mn, ext, ext * 100.0 / px) for gn, mn, px, ext in coarse]
+            items = [T("'%s' material '%s' (%.0fm wide → 1px ≈ %.1fcm)") % (gn, mn, ext, ext * 100.0 / px) for gn, mn, px, ext in coarse]
             self.notes.warn(
-                "次のオブジェクトはとても大きく、ベイク画像を上限の %dpx にしても 1px が %.1fcm より粗いため、MMD で近くから見ると模様がぼやけるかもしれません: %s%s。"
-                "直し方: ①オブジェクトをいくつかに分ける(分けた物ごとに画像ができます) ②模様を画像テクスチャ(Image Texture)にして繰り返し(タイル)で貼る(画像はベイクせずそのままコピーします)"
-                % (MAX_BAKE_SIZE, 2.0 * detail_cm, "、".join(items[:6]), " ほか%d件" % (len(items) - 6) if len(items) > 6 else ""))
+                T("These objects are very large. Even with bake images at the maximum %dpx, 1px is coarser than %.1fcm, so "
+                    "patterns may look blurry up close in MMD: %s%s. How to fix: (1) split the object into several objects (each "
+                    "gets its own image), or (2) use an Image Texture for the pattern and repeat (tile) it (the image is copied as "
+                    "is, without baking)")
+                % (MAX_BAKE_SIZE, 2.0 * detail_cm, T(", ").join(items[:6]), T(" and %d more items") % (len(items) - 6) if len(items) > 6 else ""))
             if len(items) > 6:
-                self.notes.detail("上限の大きさでも模様が粗いオブジェクト", items)
+                self.notes.detail(T("Objects whose patterns are coarse even at the maximum size"), items)
         if skipped:
             mats = sorted({m for _g, m in skipped})
             if len(mats) > 8:
-                self.notes.detail("ベイクの時間の上限を超えて単色にした材質", mats)
+                self.notes.detail(T("Materials written as plain colors because the bake time limit was exceeded"), mats)
             self.notes.need_manual(
-                "ベイク(模様を画像にする作業)の対象が多く、時間の上限(%s)を超えたため、残りの %d 個(オブジェクト×材質)は単色で書き出しています"
-                "(対象の材質: %s%s)。\n"
-                "  直し方: ①サイドバー(Nキー)の『Stage→PMX』タブ →『詳細設定』を開く →『ベイクの画像サイズ(px)』を 256 などに小さくし、『ベイクの細かさ(cm/px)』を 0 にして、もう一度変換する"
-                "(大きい物は自動で画像が大きくなるので、細かさも 0 にしないと減りません。1枚あたりの時間が大きく減ります。コマンドラインでは --bake-size 256 --bake-detail 0)。"
-                "②同じ見た目のオブジェクトを『リンク複製』(オブジェクトを選んで Alt+D)で作り直して、メッシュを共有する(同じ形は1回のベイクで済みます)。"
-                "③模様を計算ではなく画像1枚(Image Texture)にしておく(画像ならベイク不要です)。"
-                % (("%d分" % round(budget / 60.0)) if budget >= 90 else ("%d秒" % int(budget)), len(skipped), "、".join(mats[:8]), " ほか%d種類" % (len(mats) - 8) if len(mats) > 8 else "")
+                T("There were too many materials to bake and the time limit (%s) was exceeded, so the remaining %d (object × "
+                    "material) were written as plain colors (materials: %s%s).\n"
+                    "  How to fix: (1) open the \"Stage→PMX\" tab in the sidebar (N key) → 'Advanced settings' → lower 'Bake image "
+                    "size (px)' to e.g. 256, set 'Bake detail (cm/px)' to 0, and convert again (large objects get larger images "
+                    "automatically, so the size does not drop unless detail is also 0; this greatly reduces the time per image. "
+                    "Command line: --bake-size 256 --bake-detail 0). (2) Recreate identical-looking objects as linked duplicates "
+                    "(select the object and press Alt+D) so that they share a mesh (the same shape is baked only once). (3) Use a "
+                    "single image (Image Texture) for the pattern instead of a procedural one (images need no baking).")
+                % ((T("%d min") % round(budget / 60.0)) if budget >= 90 else (T("%d sec") % int(budget)), len(skipped), T(", ").join(mats[:8]), T(" and %d more kinds") % (len(mats) - 8) if len(mats) > 8 else "")
             )
 
     # -- 引く ---------------------------------------------------------------
@@ -777,79 +783,90 @@ class Resolver:
                 self._emissive.setdefault(mat.name, True)
             if inf.metallic:
                 self._metal[mat.name] = bool(inf.metal_in_group) or self._metal.get(mat.name, False)
-        if "発光色を色として使用" in inf.notes:
+        if "発光色を色として使用" in inf.notes:  # noqa: i18n
             self.notes.fixed(
-                "材質『%s』は発光(Emission)を使っています。PMXには発光が無いので、発光色を材質の色として使いました" % v.name,
-                "材質『%s』は発光(Emission)を使っています。PMXには発光が無いので、発光色を材質の色として使います" % v.name,
+                T("Material '%s' uses Emission. PMX has no emission, so the emission color was used as the material color") % v.name,
+                T("Material '%s' uses Emission. PMX has no emission, so the emission color will be used as the material color") % v.name,
             )
         if inf.transmission_alpha:
             self.notes.fixed(
-                "材質『%s』は Transmission(ガラスの透け)を使っています。PMXには無いので、半透明(不透明度 %d%%)で近似しました" % (v.name, round(inf.alpha_value * 100)),
-                "材質『%s』は Transmission(ガラスの透け)を使っています。PMXには無いので、半透明(不透明度 %d%%)で近似します" % (v.name, round(inf.alpha_value * 100)),
+                T("Material '%s' uses Transmission (see-through glass). PMX does not support it, so it was approximated as "
+                    "semi-transparent (opacity %d%%)") % (v.name, round(inf.alpha_value * 100)),
+                T("Material '%s' uses Transmission (see-through glass). PMX does not support it, so it will be approximated as "
+                    "semi-transparent (opacity %d%%)") % (v.name, round(inf.alpha_value * 100)),
             )
         if inf.glass_alpha:
             self.notes.fixed(
-                "材質『%s』はガラス(Glass BSDF など)です。PMXには屈折が無いので、半透明(不透明度 %d%%)で近似しました" % (v.name, round(GLASS_ALPHA * 100)),
-                "材質『%s』はガラス(Glass BSDF など)です。PMXには屈折が無いので、半透明(不透明度 %d%%)で近似します" % (v.name, round(GLASS_ALPHA * 100)),
+                T("Material '%s' is glass (Glass BSDF, etc.). PMX has no refraction, so it was approximated as semi-transparent "
+                    "(opacity %d%%)") % (v.name, round(GLASS_ALPHA * 100)),
+                T("Material '%s' is glass (Glass BSDF, etc.). PMX has no refraction, so it will be approximated as "
+                    "semi-transparent (opacity %d%%)") % (v.name, round(GLASS_ALPHA * 100)),
             )
         if inf.holdout:
             self.notes.warn(
-                "材質『%s』は Holdout(抜き)です。PMXには無いので、透明にして書き出しました。" % v.name,
-                plan="材質『%s』は Holdout(抜き)です。PMXには無いので、変換すると透明にして書き出されます。" % v.name,
+                T("Material '%s' is a Holdout. PMX does not support it, so it was written as transparent.") % v.name,
+                plan=T("Material '%s' is a Holdout. PMX does not support it, so it will be written as transparent.") % v.name,
             )
         if inf.volume_only:
             self.notes.warn(
-                "材質『%s』はボリューム(霧・光線の箱)だけでできています。PMXでは表せないので、不透明な塊にならないよう透明にして書き出しました。" % v.name,
-                plan="材質『%s』はボリューム(霧・光線の箱)だけでできています。PMXでは表せないので、変換すると透明にして書き出されます。" % v.name,
+                T("Material '%s' consists only of a volume (fog or light-beam box). PMX cannot represent it, so it was written "
+                    "as transparent to avoid an opaque block.") % v.name,
+                plan=T("Material '%s' consists only of a volume (fog or light-beam box). PMX cannot represent it, so it will be "
+                    "written as transparent.") % v.name,
             )
         return v
 
     def report_features(self):
         """PMX に無い性質(発光・金属)を使っている材質を、レポートの『確認してほしいこと』に1件でまとめて知らせる。"""
         def names(lst):
-            return "、".join(lst[:8]) + (" ほか%d種類" % (len(lst) - 8) if len(lst) > 8 else "")
+            return T(", ").join(lst[:8]) + (T(" and %d more kinds") % (len(lst) - 8) if len(lst) > 8 else "")
         em, me = list(self._emissive), list(self._metal)
         if len(em) > 8:
-            self.notes.detail("光る材質(発光)", em)
+            self.notes.detail(T("Glowing materials (emission)"), em)
         if len(me) > 8:
-            self.notes.detail("金属・鏡面の材質", me)
+            self.notes.detail(T("Metallic and mirror-like materials"), me)
         if em or me:
             lines = []
             if em:
-                lines.append("光る材質(発光) %d種類: %s" % (len(em), names(em)))
+                lines.append(T('Glowing materials (emission) (%d): %s') % (len(em), names(em)))
             if me:
-                lines.append("金属・鏡面の材質 %d種類: %s" % (len(me), names(me)))
+                lines.append(T('Metallic and mirror-like materials (%d): %s') % (len(me), names(me)))
             self.notes.warn(
-                "PMX には発光も金属の質感も無いため、次の材質は色だけが入り、光り方・金属の光沢は再現されません(MMD では普通の色の面になります)。\n"
-                + "\n".join("  " + x for x in lines) + "\n"
-                "  光らせたいときは、MMD の AutoLuminous などのエフェクト(MME)を使うか、PMXエディタで材質の『環境色』を明るくしてください。"
+                T("PMX has neither emission nor a metallic look, so only the color of the following materials is kept; glow and "
+                    "metallic shine are not reproduced (in MMD they look like ordinary colored surfaces).\n")
+                + "\n".join("  " + x for x in lines) + T("\n"
+                    "  To make them glow, use an effect (MME) such as AutoLuminous in MMD, or brighten the material's ambient "
+                    "color in PMXEditor.")
             )
         nc = list(self._noncolor.items())
         if nc:
             self.notes.warn(
-                "色に使っている画像の色空間が『Non-Color』になっている材質があります(%s)。Blender は Non-Color の画像を数値のまま明るく描きますが、"
-                "MMD は画像を普通の色として使うので、MMD では元より暗く見えます。直し方: Blender の Image Texture ノードで、その画像の色空間(Color Space)を"
-                "『sRGB』にして、もう一度変換してください(見た目も Blender 側で確認できます)。\n  材質と画像: %s"
-                % ("、".join(n for n, _i in nc[:8]) + (" ほか%d種類" % (len(nc) - 8) if len(nc) > 8 else ""),
-                   "、".join("『%s』(画像『%s』)" % (n, i) for n, i in nc[:8]) + (" ほか%d種類" % (len(nc) - 8) if len(nc) > 8 else ""))
+                T("Some materials use color images whose color space is 'Non-Color' (%s). Blender draws Non-Color images "
+                    "brighter, using the raw values, but MMD treats images as ordinary colors, so they look darker in MMD than in "
+                    "Blender. How to fix: in the Image Texture node, set the image's Color Space to 'sRGB' and convert again (you "
+                    "can also check the look in Blender).\n"
+                    "  Materials and images: %s")
+                % (T(", ").join(n for n, _i in nc[:8]) + (T(" and %d more kinds") % (len(nc) - 8) if len(nc) > 8 else ""),
+                   T(", ").join(T("'%s' (image '%s')") % (n, i) for n, i in nc[:8]) + (T(" and %d more kinds") % (len(nc) - 8) if len(nc) > 8 else ""))
             )
             if len(nc) > 8:
-                self.notes.detail("色に使っている画像が Non-Color の材質", [n for n, _i in nc])
+                self.notes.detail(T("Materials whose color image is Non-Color"), [n for n, _i in nc])
         if self._none_users:
             nu = list(self._none_users)
             self.notes.warn(
-                "材質が1つも付いていない面を持つオブジェクトがあります(%d個: %s%s)。PMX では灰色の面になります(Blender でも既定の灰色で描かれます)。"
-                "色を付けたいときは、Blender でそのオブジェクトに材質を付けてください。ジオメトリノードで作った形(特に Blender 4.2)は、"
-                "元のオブジェクトの材質を引き継がないことがあります。その場合はノードに『Set Material』を足して材質を指定してください"
-                % (len(nu), "、".join(nu[:8]), " ほか%d個" % (len(nu) - 8) if len(nu) > 8 else "")
+                T("Some objects have faces with no material (%d: %s%s). These faces are gray in PMX (Blender also draws them in "
+                    "its default gray). To give them a color, assign a material to the object in Blender. Shapes made with "
+                    "Geometry Nodes (especially in Blender 4.2) may not inherit the material of the original object; in that case "
+                    "add a 'Set Material' node and choose the material")
+                % (len(nu), T(", ").join(nu[:8]), T(" and %d more objects") % (len(nu) - 8) if len(nu) > 8 else "")
             )
             if len(nu) > 8:
-                self.notes.detail("材質が1つも付いていない面を持つオブジェクト", nu)
+                self.notes.detail(T("Objects with faces that have no material"), nu)
         grp = [n for n, g in self._metal.items() if g]
         if grp:
             self.notes.warn(
-                "ノードグループの中に金属(Metallic)がある材質(%s)は、画像にベイクした色が元より暗くなることがあります。"
-                "気になる場合は、材質のベースカラーを画像1枚か単色にしてください" % names(grp)
+                T("Materials with Metallic inside a node group (%s) may be baked darker than the original. If this bothers you, "
+                    "set the material's Base Color to a single image or a plain color") % names(grp)
             )
 
     def _flat_color(self, rgb):
@@ -878,7 +895,7 @@ class Resolver:
             if v is None:
                 v = self._base_variant(key, None, inf)
                 v.diffuse = GRAY
-                v.memo = "材質なし"
+                v.memo = T("No material")
                 self._variants[key] = self._finish(v)
             return v, None
 
@@ -906,10 +923,11 @@ class Resolver:
             ok = False
             if img is None:
                 self.notes.need_manual(
-                    "材質『%s』の Image Texture ノードに画像が設定されていません(使っているオブジェクト: %s)。いまは単色(灰色)で書き出しています。\n"
-                    "  直し方: ①対象オブジェクトをクリックして選ぶ → ②画面上部のタブを『Shading』に切り替える → "
-                    "③下に出るノード画面で『Image Texture』という箱を探し、画像欄の『開く』ボタンで画像を選ぶ → "
-                    "④.blend を保存して、もう一度変換する。" % (v.name, self._users_text(mat))
+                    T("The Image Texture node of material '%s' has no image (used by: %s). It is written as a plain color (gray) for "
+                        "now.\n"
+                        "  How to fix: (1) click the object to select it → (2) switch to the 'Shading' tab at the top of the window → "
+                        "(3) find the 'Image Texture' box in the node editor below and choose an image with the 'Open' button → (4) "
+                        "save the .blend and convert again.") % (v.name, self._users_text(mat))
                 )
             else:
                 try:
@@ -932,29 +950,32 @@ class Resolver:
                         if res.has_alpha is False or not uses_alpha:
                             v.alpha_mode = ALPHA_OPAQUE
                 else:
-                    searched = "、".join(self._searched_places())
+                    searched = T(", ").join(self._searched_places())
                     if res.status == "missing":
                         self.notes.need_manual(
-                            "材質『%s』の画像ファイル『%s』が見つかりません(使っているオブジェクト: %s)。いまは単色(灰色)で書き出しています。\n"
-                            "  .blend に記録されている元の場所: %s\n"
-                            "  自動で探したフォルダ: %s\n"
-                            "  直し方:\n"
-                            "  ① 画像ファイルを .blend と同じフォルダ(またはその下)に置いて、もう一度『PMXに変換』を押す(自動で見つかります)\n"
-                            "  ② 置き場所が変わっただけなら、Blender のメニュー『ファイル』→『外部データ』→『見つからないファイルを探す』"
-                            "(File > External Data > Find Missing Files)で画像のあるフォルダを選ぶ → .blend を保存 → もう一度変換\n"
-                            "  ③ それでもだめなら、画面上のタブ『Shading』→ 上のオブジェクトをクリック → 下のノード画面の『Image Texture』の箱で"
-                            "画像を選び直す → 保存 → 変換" % (v.name, split_name(res.source) or img.name, self._users_text(mat), res.source, searched)
+                            T("The image for material '%s', file '%s', was not found (used by: %s). It is written as a plain color (gray) "
+                                "for now.\n"
+                                "  Original location recorded in the .blend: %s\n"
+                                "  Folders searched automatically: %s\n"
+                                "  How to fix:\n"
+                                "  (1) Put the image file in the same folder as the .blend (or below it) and click 'Convert to PMX' again (it "
+                                "is found automatically)\n"
+                                "  (2) If the file has only moved, use the Blender menu File > External Data > Find Missing Files, choose the "
+                                "folder that contains the image → save the .blend → convert again\n"
+                                "  (3) If that does not work, open the 'Shading' tab → click the object in the upper view → choose the image "
+                                "again in the 'Image Texture' box in the node editor below → save → convert") % (v.name, split_name(res.source) or img.name, self._users_text(mat), res.source, searched)
                         )
                     elif res.io_error:
                         self.notes.need_manual(
-                            "材質『%s』の画像『%s』を出力フォルダに書き出せませんでした(%s)。いまは単色(灰色)で書き出しています。\n"
-                            "  直し方: 出力フォルダの状態(空き容量・権限・同期ソフト)を直してから、もう一度変換してください。"
+                            T("Could not write the image of material '%s', '%s', to the output folder (%s). It is written as a plain color "
+                                "(gray) for now.\n"
+                                "  How to fix: fix the output folder (free space, permissions, sync software) and convert again.")
                             % (v.name, img.name, res.message or res.status)
                         )
                     else:
                         self.notes.need_manual(
-                            "材質『%s』の画像『%s』を書き出せませんでした(%s)。いまは単色(灰色)で書き出しています。\n"
-                            "  直し方: 画像を PNG か JPEG で保存し直して Image Texture ノードに設定し、もう一度変換してください。"
+                            T("Could not write the image of material '%s', '%s' (%s). It is written as a plain color (gray) for now.\n"
+                                "  How to fix: save the image again as PNG or JPEG, set it in the Image Texture node, and convert again.")
                             % (v.name, img.name, res.message or res.status)
                         )
             if not ok:
@@ -969,44 +990,47 @@ class Resolver:
         if uvn == "DEFAULT":
             uvn = geom.uv_default
             if uvn is None:
-                self._warn_once(("nouv", geom.key), "『%s』には UV マップがありません。画像の貼り付け位置が決まらず、単色に近い見た目になります。\n"
-                    "直し方: そのオブジェクトを選ぶ → 3D ビューで Tab キー(編集モード)→ A キー(全選択)→ U キー → 『Smart UV Project』を選ぶ → "
-                    "Tab キーで戻る → .blend を保存して、もう一度変換する。" % geom.name)
+                self._warn_once(("nouv", geom.key), T("'%s' has no UV map. The image placement cannot be determined, so it will look close to a plain color.\n"
+                    "How to fix: select the object → in the 3D view press Tab (Edit Mode) → A (select all) → U → choose 'Smart UV "
+                    "Project' → press Tab to go back → save the .blend and convert again.") % geom.name)
         elif uvn is not None and uvn not in geom.uv:
             self._warn_once(
                 ("uvmiss", geom.key, uvn),
-                "材質『%s』の画像は UV マップ『%s』を指定していますが、『%s』にはその UV マップがありません。先頭の UV を使いました。" % (v.name, uvn, geom.name),
-                plan="材質『%s』の画像は UV マップ『%s』を指定していますが、『%s』にはその UV マップがありません。変換すると先頭の UV を使います。" % (v.name, uvn, geom.name),
+                T("The image of material '%s' specifies UV map '%s', but '%s' has no such UV map. The first UV map was used.") % (v.name, uvn, geom.name),
+                plan=T("The image of material '%s' specifies UV map '%s', but '%s' has no such UV map. The first UV map will be used.") % (v.name, uvn, geom.name),
             )
             uvn = geom.uv_default
         if v.uv_name not in (None, "DEFAULT") and uvn is not None and uvn == v.uv_name and uvn != geom.uv_default:
             self.notes.fixed(
-                "材質『%s』は UV マップ『%s』を使う設定でした。PMXに書く UV にそのマップの値を使いました(UV の入れ替えは不要です)" % (v.name, uvn),
-                "材質『%s』は UV マップ『%s』を使う設定です。PMXに書く UV にそのマップの値を使います" % (v.name, uvn),
+                T("Material '%s' was set to use UV map '%s'. The values of that map were written as the PMX UVs (no need to swap "
+                    "UV maps)") % (v.name, uvn),
+                T("Material '%s' is set to use UV map '%s'. The values of that map will be written as the PMX UVs") % (v.name, uvn),
             )
         if v.mapping is not None:
             m = v.mapping
             self.notes.fixed(
-                "材質『%s』の Mapping ノード(位置%s・回転%s・拡大%s)を UV に反映しました(タイル模様も再現されます)" % (v.name, _fmt3(m["loc"]), _fmt3(m["rot"]), _fmt3(m["scale"])),
-                "材質『%s』の Mapping ノード(位置%s・回転%s・拡大%s)を UV に反映します(タイル模様も再現されます)" % (v.name, _fmt3(m["loc"]), _fmt3(m["rot"]), _fmt3(m["scale"])),
+                T("The Mapping node of material '%s' (location %s, rotation %s, scale %s) was applied to the UVs (tiling is also "
+                    "reproduced)") % (v.name, _fmt3(m["loc"]), _fmt3(m["rot"]), _fmt3(m["scale"])),
+                T("The Mapping node of material '%s' (location %s, rotation %s, scale %s) will be applied to the UVs (tiling is "
+                    "also reproduced)") % (v.name, _fmt3(m["loc"]), _fmt3(m["rot"]), _fmt3(m["scale"])),
             )
         return v, uvn
 
     def _users_text(self, mat):
         names = self._users.get(mat.as_pointer() if mat is not None else 0, [])
         if not names:
-            return "不明"
+            return T("unknown")
         if len(names) > 3 and mat is not None:
-            self.notes.detail("材質『%s』を使っているオブジェクト" % mat.name, names)
-        return "、".join(names[:3]) + (" ほか%d個" % (len(names) - 3) if len(names) > 3 else "")
+            self.notes.detail(T("Objects using material '%s'") % mat.name, names)
+        return T(", ").join(names[:3]) + (T(" and %d more objects") % (len(names) - 3) if len(names) > 3 else "")
 
     def _searched_places(self):
         base = self.opts.source_blend or bpy.data.filepath
         if not base:
-            return ["(保存されていない.blendのため探せません)"]
+            return [T("(cannot search because the .blend has not been saved)")]
         import os
         d = os.path.dirname(os.path.abspath(base))
-        return [d + " (下3階層まで)", os.path.dirname(d) + " (親フォルダと、その1階層下)"]
+        return [d + T(" (up to 3 levels below)"), os.path.dirname(d) + T(" (the parent folder and one level below it)")]
 
     # -- COMPLEX -----------------------------------------------------------------
 
@@ -1017,7 +1041,7 @@ class Resolver:
         baked_per_geom = (self.plan_mode and self.opts.bake) or (br is not None and br.ok)
         key = (mid, "C", geom.key) if baked_per_geom else (mid, "CF")
         v = self._variants.get(key)
-        why = " / ".join(inf.reasons) if inf.reasons else "画像1枚では表せない構成"
+        why = " / ".join(inf.reasons) if inf.reasons else T("a setup that cannot be represented by a single image")
         if v is not None:
             return v, (br.uv_name if (br and br.ok) else None)
 
@@ -1027,31 +1051,34 @@ class Resolver:
             v.baked = True
             # 「チェックだけ」でも、変換したときと同じテクスチャ数になるよう、予定の名前を確保しておく
             v.texture_rel, _ = self.exporter.reserve("%s_%s_baked" % (geom.name, mat.name), ".png")
-            v.texture_source = "(ベイク予定)"
+            v.texture_source = T("(bake planned)")
             v.diffuse = (1.0, 1.0, 1.0)
             if inf.alpha_mode == ALPHA_IMAGE:
                 v.alpha_mode = ALPHA_IMAGE
             self.notes.fixed(
-                "材質『%s』は画像1枚で表せない構成のため、ベイク(模様を画像にする処理)をしました(%s)" % (v.name, why),
-                "材質『%s』は画像1枚で表せない構成のため、ベイク(模様を画像にする処理)で画像にします(%s)" % (v.name, why),
+                T("Material '%s' cannot be represented by a single image, so it was baked (%s)") % (v.name, why),
+                T("Material '%s' cannot be represented by a single image, so it will be baked into an image (%s)") % (v.name, why),
             )
         elif br is not None and br.ok:
             v.baked = True
             v.texture_rel = br.rel
-            v.texture_source = "(ベイク)"
+            v.texture_source = T("(baked)")
             v.diffuse = (1.0, 1.0, 1.0)
             v.uv_name = br.uv_name
             uvn = br.uv_name
             if br.has_alpha:
                 v.alpha_mode = ALPHA_IMAGE
             self.notes.fixed(
-                "材質『%s』は画像1枚で表せない構成(%s)のため、ベイク(模様を画像にする処理)で %d×%d の画像にしました(光や影は入れていません)" % (v.name, why, int(br.size or self.opts.bake_size), int(br.size or self.opts.bake_size)),
-                "材質『%s』は画像1枚で表せない構成(%s)のため、ベイク(模様を画像にする処理)で画像にします" % (v.name, why),
+                T("Material '%s' cannot be represented by a single image (%s), so it was baked to a %d×%d image (lighting and "
+                    "shadows are not included)") % (v.name, why, int(br.size or self.opts.bake_size), int(br.size or self.opts.bake_size)),
+                T("Material '%s' cannot be represented by a single image (%s), so it will be baked into an image") % (v.name, why),
             )
             if br.uv_created:
                 self.notes.fixed(
-                    "『%s』は貼り付け位置(UV)が無い・0〜1に収まっていない・重なっているのいずれかだったため、ベイク用の UV を自動で作りました(Smart UV Project)" % geom.name,
-                    "『%s』は貼り付け位置(UV)が無い・0〜1に収まっていない・重なっているのいずれかなので、ベイク用の UV を自動で作ります(Smart UV Project)" % geom.name,
+                    T("'%s' had no UVs, or its UVs were outside 0 to 1 or overlapping, so UVs for baking were created automatically "
+                        "(Smart UV Project)") % geom.name,
+                    T("'%s' has no UVs, or its UVs are outside 0 to 1 or overlapping, so UVs for baking will be created "
+                        "automatically (Smart UV Project)") % geom.name,
                 )
         else:
             # ベイクしない・できなかった → 単色
@@ -1059,19 +1086,22 @@ class Resolver:
             v.alpha_mode = ALPHA_VALUE if inf.alpha_mode == ALPHA_VALUE else ALPHA_OPAQUE
             if not self.opts.bake:
                 self.notes.warn(
-                    "材質『%s』は、画像1枚で表せない構成(%s)です。『模様をベイクする』がオフなので、単色(灰色)で書き出しました。"
-                    "模様が必要なら、サイドバー(Nキー)の『Stage→PMX』タブ →『詳細設定』の『模様をベイクする』をオンにして、もう一度変換してください" % (v.name, why),
-                    plan="材質『%s』は、画像1枚で表せない構成(%s)です。『模様をベイクする』がオフなので、変換すると単色(灰色)で書き出されます。"
-                         "模様が必要なら、サイドバー(Nキー)の『Stage→PMX』タブ →『詳細設定』の『模様をベイクする』をオンにして、もう一度変換してください" % (v.name, why),
+                    T("Material '%s' cannot be represented by a single image (%s). 'Bake materials' is off, so it was written as a "
+                        "plain color (gray). If you need the pattern, open the \"Stage→PMX\" tab in the sidebar (N key), turn on 'Bake "
+                        "materials' under 'Advanced settings', and convert again") % (v.name, why),
+                    plan=T("Material '%s' cannot be represented by a single image (%s). 'Bake materials' is off, so it will be written as "
+                        "a plain color (gray). If you need the pattern, open the \"Stage→PMX\" tab in the sidebar (N key), turn on 'Bake "
+                        "materials' under 'Advanced settings', and convert again") % (v.name, why),
                 )
             elif br is not None and br.message == bake.BUDGET_MESSAGE:
                 pass   # 時間切れの分は prepare が1件にまとめて報告済み
             else:
-                reason = br.message if br is not None else "ベイクが実行されませんでした"
+                reason = br.message if br is not None else T("Baking was not run")
                 self.notes.need_manual(
-                    "材質『%s』(画像1枚で表せない構成: %s)のベイクに失敗したため、単色(灰色)で書き出しています(%s)。\n"
-                    "  直し方: ①対象オブジェクトを選び、右側のプロパティ一覧『マテリアル』タブ(赤い玉)の『サーフェス』で『ベースカラー』を画像1枚(または単色)にする → "
-                    "②.blend を保存して、もう一度変換する。" % (v.name, why, reason)
+                    T("Baking material '%s' (cannot be represented by a single image: %s) failed, so it is written as a plain color "
+                        "(gray) (%s).\n"
+                        "  How to fix: (1) select the object, and in the Material tab (red ball) of the Properties editor, set 'Base "
+                        "Color' under 'Surface' to a single image (or a plain color) → (2) save the .blend and convert again.") % (v.name, why, reason)
                 )
         self._variants[key] = self._finish(v)
         return v, uvn

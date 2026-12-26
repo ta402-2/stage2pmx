@@ -28,6 +28,9 @@ from . import pmx_writer
 from . import images
 from . import materials
 from . import bake
+from . import i18n
+from .i18n import T
+from .util import child_env
 from . import collect
 from . import parts
 from . import build
@@ -37,10 +40,10 @@ from . import report
 bl_info = {
     "name": "Stage to PMX",
     "author": "ta402-2",
-    "version": (0, 2, 1),
+    "version": (0, 2, 2),
     "blender": (4, 2, 0),
-    "location": "3Dビュー > サイドバー > Stage→PMX",
-    "description": "MMD用ステージ(.blend)を、MMD Toolsなしでボタン1つでPMXに変換します",
+    "location": "3D View > Sidebar > Stage→PMX",
+    "description": "Convert an MMD stage (.blend) to PMX with one button, without MMD Tools",
     "category": "Import-Export",
 }
 
@@ -55,95 +58,91 @@ _RUNNING = {"on": False}      # 変換中か(二重起動を防ぐ。同じ出�
 
 class STAGE2PMX_Settings(bpy.types.PropertyGroup):
     out_dir: bpy.props.StringProperty(
-        name="出力フォルダ",
-        description="PMX・テクスチャ・レポートの書き出し先。空なら、.blend と同じ場所の「<ファイル名>_PMX」フォルダ",
+        name="Output folder",
+        description="Where to write the PMX, textures and reports. If empty, a '<file name>_PMX' folder is created next to the .blend",
         subtype="DIR_PATH", default="",
     )
-    show_advanced: bpy.props.BoolProperty(name="詳細設定", default=False)
+    show_advanced: bpy.props.BoolProperty(name="Advanced settings", default=False)
 
     include_hidden: bpy.props.BoolProperty(
-        name="隠したものも含める",
-        description="【おすすめ: オフ】オフ: 画面に見えているものだけを PMX にします(下書き・配置用の仮オブジェクトは入りません)。"
-                    "オン: 目/モニターのアイコンで隠したもの、レンダー無効のもの、チェックを外したコレクションの中身も全部入れます",
+        name="Include hidden objects",
+        description="[Recommended: off] Off: only what is visible goes into the PMX (drafts and temporary layout objects are left out). "
+                    "On: also includes objects hidden with the eye or monitor icon, objects disabled for rendering, and the contents of unchecked collections",
         default=False,
     )
     bake: bpy.props.BoolProperty(
-        name="模様をベイクする",
-        description="【おすすめ: オン】ノードで作った模様や頂点カラーを『ベイク』(模様を画像にする処理)して、MMD でも同じ模様にします。"
-                    "材質が多いと時間がかかります。オフにすると速いですが、そういう材質は単色(灰色)になります",
+        name="Bake materials",
+        description="[Recommended: on] Bakes node patterns and vertex colors (turns them into images) so they look the same in MMD. "
+                    "Takes time with many materials. Off is faster, but those materials become plain gray",
         default=True,
     )
     bake_size: bpy.props.IntProperty(
-        name="ベイクの画像サイズ(px)",
-        description="小さい物のベイク画像の大きさ(px)。大きい物は『ベイクの細かさ』に応じて自動で大きくなります(上限 4096)。"
-                    "1024=標準 / 512=軽くて速い(重いときは『ベイクの細かさ』も 0 に)。MMD は 4096 を超える画像を読めません",
+        name="Bake image size (px)",
+        description="Bake image size (px) for small objects. Large objects get bigger images automatically based on 'Bake detail (cm/px)' (up to 4096). 1024 = standard / 512 = light and fast (if still heavy, also set 'Bake detail (cm/px)' to 0). MMD cannot read images larger than 4096",
         default=1024, min=64, max=4096, soft_max=2048,
     )
     bake_detail: bpy.props.FloatProperty(
-        name="ベイクの細かさ(cm/px)",
-        description="【おすすめ: 1.0】大きいオブジェクトほどベイク画像を自動で大きくして(上限 4096px)、画像の 1px がこの長さ(cm)以下になるようにします。"
-                    "広い床や長い壁の模様がぼやけるのを防ぎます。数字を小さくすると細かくなりますが画像が大きくなります。"
-                    "0 にすると自動調整をせず、全部『ベイクの画像サイズ』になります",
+        name="Bake detail (cm/px)",
+        description="[Recommended: 1.0] Enlarges bake images for large objects (up to 4096 px) so that 1 px covers no more than this length (cm). Keeps patterns on wide floors and long walls from getting blurry. Smaller values give finer detail but larger images. 0 turns off the automatic sizing and uses 'Bake image size (px)' for everything",
         default=1.0, min=0.0, max=20.0, soft_max=5.0, step=10, precision=1,
     )
     bake_lighting: bpy.props.BoolProperty(
-        name="光と影もベイクする(実験的)",
-        description="【おすすめ: オフ】Blender の影や光の当たりも模様に入れます。MMD でも光と影がつくので二重になり、暗く見えやすくなります。実験的な機能です",
+        name="Bake lighting too (experimental)",
+        description="[Recommended: off] Also bakes Blender's shadows and lighting into the patterns. "
+                    "MMD adds its own light and shadow, so they double up and tend to look dark. Experimental",
         default=False,
     )
     part_bones: bpy.props.BoolProperty(
-        name="パーツごとにボーンを作る",
-        description="【おすすめ: オン】ステージの部品(一番上の親オブジェクト1つ=1パーツ)ごとにボーンを1本作り、MMD で部品ごとに動かせます。"
-                    "オフだと『全ての親』1本だけで、動かせるのはステージ全体だけです",
+        name="Bone per part",
+        description="[Recommended: on] Creates one bone for each part of the stage (one top-level parent object = one part) so you can move parts in MMD. "
+                    "Off: there is only the root bone, so only the whole stage can move",
         default=True,
     )
     part_morphs: bpy.props.BoolProperty(
-        name="パーツごとの「非表示」モーフを作る",
-        description="【おすすめ: オン】MMD の『表情操作』→『その他』のスライダーで、部品を1つずつ消せます。"
-                    "そのかわり材質がパーツごとに分かれて数が増えます(材質が多いと MMD が重くなります)。"
-                    "オフにすると同じ材質をまとめて軽くなりますが、部品は消せません",
+        name="Hide morph per part",
+        description="[Recommended: on] Lets you hide parts one by one with sliders in MMD's Facial Manipulation panel, under 'Other'. Materials are split per part, so their number grows (many materials make MMD slow). Off: identical materials are merged and it gets lighter, but parts cannot be hidden",
         default=True,
     )
     part_group: bpy.props.EnumProperty(
-        name="パーツのまとめ方",
-        description="部品の分け方。自動=ふつうは部品(一番上の親オブジェクト)ごと、100個を超えるときだけコレクションごとにまとめる",
+        name="Part grouping",
+        description='How to group objects into parts. Auto: normally one part per top-level parent object; grouped by collection only when there would be more than 100 parts',
         items=[
-            ("auto", "自動", "パーツが100個を超えるときだけ、シーンコレクション直下のコレクション単位にまとめる"),
-            ("object", "オブジェクト単位", "一番上の親オブジェクトごと"),
-            ("collection", "コレクション単位", "シーンコレクション直下のコレクションごと"),
+            ("auto", "Auto grouping", "Group by the collections directly under the Scene Collection only when there are more than 100 parts"),
+            ("object", "By top-level object", "One part per top-level parent object"),
+            ("collection", "By top-level collection", "One part per collection directly under the Scene Collection"),
         ],
         default="auto",
     )
     split: bpy.props.EnumProperty(
-        name="重いステージの分割",
-        description="頂点が多すぎると MMD が重く、落ちやすくなります。『自動で分ける』にすると PMX が複数できます。"
-                    "MMD では全部のモデルを同じ位置(原点)に読み込むと元のステージになります",
-        items=[("none", "しない", "1つの PMX にする"), ("auto", "自動で分ける", "頂点数が多いとき、パーツ単位で複数の PMX に分ける")],
+        name="Split heavy stages",
+        description="Too many vertices make MMD slow and prone to crashing. 'Split automatically' produces several PMX files. "
+                    "Load all of them at the same position (origin) in MMD to get the original stage",
+        items=[("none", "Don't split", "Make a single PMX"), ("auto", "Split automatically", "When there are many vertices, split into several PMX files by part")],
         default="none",
     )
     split_max: bpy.props.IntProperty(
-        name="1つのPMXの頂点数の上限",
-        description="これを超えそうなときに PMX を分けます(目安: 30万)。頂点数は、Blender のビューポートのオーバーレイ→統計でも見られます",
+        name="Max vertices per PMX",
+        description='Split the PMX when it would exceed this (rule of thumb: 300,000). You can see vertex counts in Blender under Viewport Overlays > Statistics',
         default=300000, min=1000,
     )
     scale: bpy.props.FloatProperty(
-        name="スケール", description="Blender の 1m を MMD の何単位にするか。MMD の1単位は約8cm なので 12.5 が人の大きさと合います。ふつうは変えません",
+        name="PMX scale", description="How many MMD units 1 m in Blender becomes. One MMD unit is about 8 cm, "
+                                      "so 12.5 matches human size. Normally leave it as is",
         default=12.5, min=0.001,
     )
     flat_linear: bpy.props.BoolProperty(
-        name="単色の色を Blender の数値のまま書く",
-        description="【ふつうはオフ】オフ: 単色の色を、画面で見える値(sRGB)に直して PMX に書きます。画像の材質と同じ明るさになり、Blender の見た目に近づきます。"
-                    "オン: Blender の色の数値をそのまま書きます(MMD Tools と同じ。MMD では単色の材質だけ暗く見えます)",
+        name="Write plain colors as raw Blender values",
+        description="[Recommended: off] Off: plain colors are converted to the values you see on screen (sRGB) in the PMX, matching the brightness of image materials and looking closer to Blender. On: writes Blender's color values as they are (same as MMD Tools; only plain-color materials look dark in MMD)",
         default=False,
     )
     preview: bpy.props.BoolProperty(
-        name="変換前後のプレビュー画像を作る",
-        description="出力フォルダに、プレビュー_変換前.png(Blenderの見た目)・プレビュー_変換後.png(PMXの見た目)・プレビュー_比較.png を作ります。"
-                    "少し時間が増えます。作れなくても変換は成功します",
+        name="Make before/after preview images",
+        description="Creates preview_before.png (Blender look), preview_after.png (PMX look) and preview_compare.png in the output folder. "
+                    "Takes a little longer. The conversion still succeeds if they cannot be made",
         default=True,
     )
     model_name: bpy.props.StringProperty(
-        name="モデル名", description="PMXのファイル名とモデル名。空なら .blend のファイル名", default="",
+        name="PMX model name", description='PMX file name and model name. If empty, the .blend file name is used', default="",
     )
 
     last_summary: bpy.props.StringProperty(default="", options={"SKIP_SAVE"})
@@ -160,13 +159,19 @@ def _cols(ch):
 
 
 def _wrap(line, cols=62):
-    """全角を2桁と数えて、ポップアップの幅に収まるように折り返す。"""
+    """全角を2桁と数えて、ポップアップの幅に収まるように折り返す(英語の単語は途中で切らず、直前の空白で折る)。"""
     out, cur, n = [], "", 0
     for ch in line:
         w = _cols(ch)
         if n + w > cols and cur:
-            out.append(cur)
-            cur, n = "  ", 2
+            cut = cur.rfind(" ", 2)
+            if ch != " " and cut > 2 and len(cur) - cut < 24:
+                out.append(cur[:cut].rstrip())
+                cur = "  " + cur[cut + 1:]
+                n = sum(_cols(c) for c in cur)
+            else:
+                out.append(cur)
+                cur, n = "  ", 2
         cur += ch
         n += w
     out.append(cur)
@@ -204,10 +209,10 @@ class STAGE2PMX_OT_show_popup(bpy.types.Operator):
             op = layout.operator("stage2pmx.open_folder", icon="FILE_FOLDER")
             op.path = self.out_dir
         if self.report_path:
-            op = layout.operator("stage2pmx.open_file", text="レポートを開く", icon="TEXT")
+            op = layout.operator("stage2pmx.open_file", text="Open report", icon="TEXT")
             op.path = self.report_path
         if self.preview_path:
-            op = layout.operator("stage2pmx.open_file", text="プレビューを開く", icon="IMAGE_DATA")
+            op = layout.operator("stage2pmx.open_file", text="Open preview", icon="IMAGE_DATA")
             op.path = self.preview_path
 
 
@@ -221,40 +226,42 @@ def _show_popup(message, out_dir="", report_path="", preview_path=""):
 
 class STAGE2PMX_OT_open_folder(bpy.types.Operator):
     bl_idname = "stage2pmx.open_folder"
-    bl_label = "出力フォルダを開く"
-    bl_description = "PMX・レポートの出力先フォルダをファイルブラウザで開きます"
+    bl_label = "Open output folder"
+    bl_description = "Open the output folder for the PMX and reports in your system's file manager"
 
     path: bpy.props.StringProperty(default="")
 
     def execute(self, context):
+        i18n.set_language("auto")
         p = self.path or context.scene.stage2pmx.last_out_dir
         if not p or not os.path.isdir(p):
-            self.report({"WARNING"}, "出力フォルダがまだありません")
+            self.report({"WARNING"}, T("The output folder does not exist yet"))
             return {"CANCELLED"}
         try:
             bpy.ops.wm.path_open(filepath=p)
         except Exception as exc:  # noqa: BLE001
-            self.report({"ERROR"}, "フォルダを開けませんでした: %s" % exc)
+            self.report({"ERROR"}, T("Could not open the folder: %s") % exc)
             return {"CANCELLED"}
         return {"FINISHED"}
 
 
 class STAGE2PMX_OT_open_file(bpy.types.Operator):
     bl_idname = "stage2pmx.open_file"
-    bl_label = "ファイルを開く"
-    bl_description = "レポート・プレビュー画像を、普段使っているアプリで開きます"
+    bl_label = "Open a file"
+    bl_description = "Open a report or preview image in your usual app"
     bl_options = {"INTERNAL"}
 
     path: bpy.props.StringProperty(default="")
 
     def execute(self, context):
+        i18n.set_language("auto")
         if not self.path or not os.path.isfile(self.path):
-            self.report({"WARNING"}, "ファイルが見つかりません")
+            self.report({"WARNING"}, T("File not found"))
             return {"CANCELLED"}
         try:
             bpy.ops.wm.path_open(filepath=self.path)
         except Exception as exc:  # noqa: BLE001
-            self.report({"ERROR"}, "ファイルを開けませんでした: %s" % exc)
+            self.report({"ERROR"}, T("Could not open the file: %s") % exc)
             return {"CANCELLED"}
         return {"FINISHED"}
 
@@ -326,11 +333,11 @@ def _default_out_dir():
 
 def _build_command(settings, tmp_blend, out_dir, mode, run_id):
     cli = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cli.py")
-    cmd = [bpy.app.binary_path, "-b", tmp_blend, "--factory-startup", "--python-exit-code", "1", "-P", cli, "--",
+    cmd = [bpy.app.binary_path, "-b", tmp_blend, "--factory-startup", "--python-use-system-env", "--python-exit-code", "1", "-P", cli, "--",
            "--out", out_dir, "--scale", str(settings.scale), "--bake-size", str(settings.bake_size),
            "--bake-detail", str(settings.bake_detail),
            "--part-group", settings.part_group, "--split", settings.split, "--split-max", str(settings.split_max),
-           "--run-id", run_id]
+           "--run-id", run_id, "--lang", i18n.set_language("auto")]
     if bpy.data.filepath:
         cmd += ["--source-blend", bpy.data.filepath]
     name = settings.model_name.strip()
@@ -372,13 +379,14 @@ class _RunnerBase:
 
     # -- 起動 ---------------------------------------------------------------
     def execute(self, context):
+        i18n.set_language("auto")
         if _RUNNING["on"]:
-            self.report({"ERROR"}, "すでに変換(またはチェック)中です。終わるまで待つか、Esc で中止してください")
+            self.report({"ERROR"}, T("A conversion (or check) is already running. Wait for it to finish, or press Esc to cancel"))
             return {"CANCELLED"}
         settings = context.scene.stage2pmx
         out_dir = bpy.path.abspath(settings.out_dir) if settings.out_dir else _default_out_dir()
         if not out_dir:
-            self.report({"ERROR"}, ".blend を保存するか、出力フォルダを指定してください")
+            self.report({"ERROR"}, T("Save the .blend or choose an output folder"))
             return {"CANCELLED"}
         out_dir = os.path.abspath(out_dir)
         err = util.check_writable(out_dir)
@@ -395,7 +403,7 @@ class _RunnerBase:
             bpy.ops.wm.save_as_mainfile(filepath=tmp_blend, copy=True, relative_remap=True)
         except Exception as exc:  # noqa: BLE001
             shutil.rmtree(tmp_dir, ignore_errors=True)
-            self.report({"ERROR"}, "作業用コピーの保存に失敗しました: %s" % exc)
+            self.report({"ERROR"}, T("Failed to save the working copy: %s") % exc)
             return {"CANCELLED"}
 
         # 出力はパイプではなくファイルへ（パイプが詰まって子プロセスが止まるのを避ける）
@@ -404,19 +412,17 @@ class _RunnerBase:
             log_fp = open(log_path, "wb")
         except OSError as exc:
             shutil.rmtree(tmp_dir, ignore_errors=True)
-            self.report({"ERROR"}, "ログファイルを作れませんでした: %s" % exc)
+            self.report({"ERROR"}, T("Could not create the log file: %s") % exc)
             return {"CANCELLED"}
         run_id = uuid.uuid4().hex
         cmd = _build_command(settings, tmp_blend, out_dir, self.MODE, run_id)
         try:
-            env = os.environ.copy()
-            env["PYTHONIOENCODING"] = "utf-8"   # 日本語のメッセージが Windows でも文字化けしないように
-            env["PYTHONUTF8"] = "1"
+            env = child_env(os.path.dirname(os.path.abspath(__file__)))   # PYTHONPATH(パッケージの親)・UTF-8・__pycache__ を書かない
             proc = subprocess.Popen(cmd, stdout=log_fp, stderr=subprocess.STDOUT, env=env, **_popen_kwargs())
         except Exception as exc:  # noqa: BLE001
             log_fp.close()
             shutil.rmtree(tmp_dir, ignore_errors=True)
-            self.report({"ERROR"}, "変換プロセスを起動できませんでした: %s" % exc)
+            self.report({"ERROR"}, T("Could not start the conversion process: %s") % exc)
             return {"CANCELLED"}
 
         self._proc, self._log_fp, self._log_path = proc, log_fp, log_path
@@ -432,16 +438,17 @@ class _RunnerBase:
             context.window_manager.progress_begin(0, 100)
         except Exception:  # noqa: BLE001
             pass
-        self._status(context, 0, "準備中")
+        self._status(context, 0, T("Preparing"))
         return {"RUNNING_MODAL"}
 
     # -- 進行中 ----------------------------------------------------------------
     def modal(self, context, event):
+        i18n.set_language("auto")
         if event.type == "ESC":
             self._abort(context)
-            self.report({"WARNING"}, "中止しました")
-            _show_popup("中止しました。出力フォルダの .pmx や textures は途中のものかもしれません。"
-                        "使わずに、もう一度『PMXに変換』を押してください(開いている .blend は変更されていません)。",
+            self.report({"WARNING"}, T("Canceled"))
+            _show_popup(T("Canceled. The .pmx and textures in the output folder may be incomplete. "
+                          "Do not use them; press 'Convert to PMX' again (the open .blend has not been changed)."),
                         self._out_dir or "")
             return {"CANCELLED"}
         if event.type != "TIMER":
@@ -450,10 +457,10 @@ class _RunnerBase:
             if time.time() - self._t0 > _TIMEOUT_SEC:
                 out_dir = self._out_dir
                 self._abort(context)
-                self.report({"ERROR"}, "タイムアウトしました")
-                _show_popup("処理が60分を超えたため中止しました。『詳細設定』の『ベイクの画像サイズ(px)』を小さくする、"
-                            "または『模様をベイクする』をオフにして、もう一度試してください。"
-                            "出力フォルダの .pmx や textures は途中のものかもしれません(使わないでください)。", out_dir or "")
+                self.report({"ERROR"}, T("Timed out"))
+                _show_popup(T("Stopped because processing took more than 60 minutes. Lower 'Bake image size (px)' in 'Advanced settings', "
+                              "or turn off 'Bake materials', and try again. "
+                              "The .pmx and textures in the output folder may be incomplete (do not use them)."), out_dir or "")
                 return {"CANCELLED"}
             pct, msg = self._progress()
             self._status(context, pct, msg)
@@ -468,9 +475,9 @@ class _RunnerBase:
 
     # -- 内部 ----------------------------------------------------------------
     def _status(self, context, pct, msg):
-        label = "チェック" if self.MODE == "check" else "変換"
+        label = T("Check") if self.MODE == "check" else T("Conversion")
         try:
-            context.workspace.status_text_set("stage2pmx %s中: %s (%d%%) ... Escで中止" % (label, msg, pct))
+            context.workspace.status_text_set(T('stage2pmx: %s in progress: %s (%d%%) ... Esc to cancel') % (label, msg, pct))
             context.window_manager.progress_update(int(pct))
         except Exception:  # noqa: BLE001
             pass
@@ -484,7 +491,7 @@ class _RunnerBase:
                 f.seek(max(0, size - 6000))
                 tail = f.read().decode("utf-8", errors="replace").splitlines()
         except OSError:
-            return 0, "準備中"
+            return 0, T("Preparing")
         for line in reversed(tail):
             if "[PROGRESS]" in line:
                 rest = line.split("[PROGRESS]", 1)[1].strip()
@@ -493,7 +500,7 @@ class _RunnerBase:
                     return int(parts[0]), (parts[1] if len(parts) > 1 else "")
                 except ValueError:
                     continue
-        return 0, "準備中"
+        return 0, T("Preparing")
 
     def _abort(self, context):
         if self._proc is not None:
@@ -539,7 +546,7 @@ class _RunnerBase:
             self._proc.wait(timeout=_TIMEOUT_SEC)
         except subprocess.TimeoutExpired:
             self._abort(context)
-            self.report({"ERROR"}, "タイムアウトしました")
+            self.report({"ERROR"}, T("Timed out"))
             return {"CANCELLED"}
         self._close_log()
         res = self._finish(self._proc.returncode, context)
@@ -575,25 +582,25 @@ class _RunnerBase:
         if data is not None and data.get("run_id") != self._run_id:
             data = None      # 前回(または別の実行)の古い結果。今回の結果ではない
         check = self.MODE == "check"
-        what = "チェック" if check else "変換"
-        log_name = "診断ログ.txt" if check else "変換ログ.txt"
+        what = T("Check") if check else T("Conversion")
+        log_name = T("check_log.txt") if check else T("conversion_log.txt")
         lines = []
         if data is None:
             tail = self._log_tail(60)
             friendly = [ln.split("[stage2pmx][ERROR]", 1)[1].strip() for ln in tail if "[stage2pmx][ERROR]" in ln]
             saved = self._save_log(out_dir, log_name)
-            lines.append("%sに失敗しました。" % what)
+            lines.append(T("%s failed.") % what)
             if friendly:
                 lines.extend(friendly[-3:])
             if saved:
-                lines.append("出力フォルダの『%s』を、作者に渡してください(開いている .blend は変更されていません)。" % log_name)
+                lines.append(T("Please send '%s' from the output folder to the author (the open .blend has not been changed).") % log_name)
             else:
-                lines.append("開いている .blend は変更されていません。次のログを作者に渡してください。")
+                lines.append(T("The open .blend has not been changed. Please send the following log to the author."))
                 lines.extend(tail[-8:])
             settings.last_ok = False
-            settings.last_summary = "失敗しました(出力フォルダの %s を作者に渡してください)" % log_name
+            settings.last_summary = T("Failed (please send %s from the output folder to the author)") % log_name
             settings.last_out_dir = out_dir
-            self.report({"ERROR"}, "失敗しました")
+            self.report({"ERROR"}, T("Failed"))
             _show_popup("\n".join(lines), out_dir, os.path.join(out_dir, log_name) if saved else "")
             return {"CANCELLED"}
 
@@ -601,48 +608,48 @@ class _RunnerBase:
         manual = data.get("manual", [])
         n_man, n_warn = len(manual), len(data.get("warnings", []))
         ok = bool(data.get("ok")) and (check or returncode == 0)
-        rep_name = "診断レポート.txt" if check else "変換レポート.txt"
+        rep_name = T("check_report.txt") if check else T("conversion_report.txt")
         rep_path = os.path.join(out_dir, rep_name)
         pv = data.get("previews") or {}
         pv_path = pv.get("compare") or ""
         if check:
-            lines.append("チェックが終わりました(.blendは変更していません。PMXは作っていません)")
-            lines.append("変換すると: 頂点 %s / 材質 %s / パーツ %d / ボーン %s / モーフ %s" % (
+            lines.append(T("Check finished (the .blend was not changed; no PMX was made)"))
+            lines.append(T("Converting would give: vertices %s / materials %s / parts %d / bones %s / morphs %s") % (
                 c.get("vertices"), c.get("materials"), len(data.get("parts", [])), c.get("bones"), c.get("morphs")))
         elif ok:
             if n_man:
-                lines.append("変換は完了しました。MMD で読み込めますが、直したほうがよい所が %d 件あります" % n_man)
+                lines.append(T("Conversion finished. It loads in MMD, but there are %d item(s) you should fix") % n_man)
             else:
-                lines.append("変換が完了しました。そのまま MMD で読み込めます")
+                lines.append(T("Conversion finished. You can load it in MMD as is"))
             for p in data.get("pmx_files", [])[:4]:
                 lines.append("PMX: %s" % os.path.basename(p))
-            lines.append("頂点 %s / 材質 %s / パーツ %d / 所要 %.1f秒" % (
+            lines.append(T("Vertices %s / materials %s / parts %d / time %.1f s") % (
                 c.get("vertices"), c.get("materials"), len(data.get("parts", [])), data.get("elapsed_sec", 0)))
         else:
-            lines.append("変換を完了できませんでした")
+            lines.append(T("The conversion could not be completed"))
             for m in manual[:2]:
                 lines.append(m.split("\n")[0])
         lines.append("")
         if n_man:
-            lines.append("手作業が必要なこと: %d件" % n_man)
+            lines.append(T('Items needing manual work: %d') % n_man)
             for m in manual[:3]:
-                lines.append("  ・" + m.split("\n")[0])
+                lines.append(T("  - ") + m.split("\n")[0])
             if n_man > 3:
-                lines.append("  ほか %d件(%s を見てください)" % (n_man - 3, rep_name))
+                lines.append(T("  %d more (see %s)") % (n_man - 3, rep_name))
         if n_warn:
-            lines.append("確認してほしいこと: %d件 → %s の『確認してほしいこと』を見てください" % (n_warn, rep_name))
+            lines.append(T("Please check: %(n)d -> see 'Please check' in %(name)s") % {"n": n_warn, "name": rep_name})
         if not n_man and not n_warn:
-            lines.append("手作業が必要なこと・確認してほしいことはありません")
-        lines.append("レポート: %s" % rep_name)
+            lines.append(T("Nothing needs manual work or checking"))
+        lines.append(T("Report: %s") % rep_name)
         if pv_path:
-            lines.append("プレビュー: %s(左が変換前、右が変換後)" % os.path.basename(pv_path))
+            lines.append(T("Preview: %s (left: before, right: after)") % os.path.basename(pv_path))
         if check:
-            summary = "%s / 手作業が要りそう %d件・確認 %d件" % ("完了" if ok else "失敗", n_man, n_warn)
+            summary = T("%s / likely manual work: %d, to check: %d") % (T("Done") if ok else T("Failure"), n_man, n_warn)
         else:
-            summary = "%s / 手作業 %d件・確認 %d件" % ("成功" if ok else "失敗", n_man, n_warn)
+            summary = T("%s / manual work: %d, to check: %d") % (T("Succeeded") if ok else T("Failure"), n_man, n_warn)
         settings.last_ok, settings.last_out_dir = ok, out_dir
-        settings.last_summary = ("前回のチェック: " if check else "前回の変換: ") + summary
-        self.report({"INFO"} if ok else {"ERROR"}, ("チェック完了" if check else "変換が完了しました") if ok else "変換に失敗しました")
+        settings.last_summary = (T("Last check: ") if check else T("Last conversion: ")) + summary
+        self.report({"INFO"} if ok else {"ERROR"}, (T("Check complete") if check else T("Conversion complete")) if ok else T("Conversion failed"))
         _show_popup("\n".join(lines), out_dir, rep_path if os.path.isfile(rep_path) else "",
                     pv_path if (pv_path and os.path.isfile(pv_path)) else "")
         return {"FINISHED"} if ok else {"CANCELLED"}
@@ -650,17 +657,17 @@ class _RunnerBase:
 
 class STAGE2PMX_OT_convert(_RunnerBase, bpy.types.Operator):
     bl_idname = "stage2pmx.convert"
-    bl_label = "PMXに変換"
-    bl_description = ("ステージを PMX に変換します。出力フォルダに <名前>.pmx・textures フォルダ・変換レポート.txt ができます。"
-                      "開いている .blend は変更しません。Esc で中止できます")
+    bl_label = "Convert to PMX"
+    bl_description = ("Convert the stage to PMX. Creates <name>.pmx, a textures folder and conversion_report.txt in the output folder. "
+                      "The open .blend is not changed. Press Esc to cancel")
     MODE = "convert"
 
 
 class STAGE2PMX_OT_check(_RunnerBase, bpy.types.Operator):
     bl_idname = "stage2pmx.check"
-    bl_label = "変換前チェック"
-    bl_description = ("PMX は作らずに、変換したらどうなるかと、手作業が要りそうな所を調べます。"
-                      "出力フォルダに 診断レポート.txt だけを作ります。.blend は変更しません")
+    bl_label = "Check only"
+    bl_description = ("Without making a PMX, look at what a conversion would do and what is likely to need manual work. "
+                      "Only creates check_report.txt in the output folder. The .blend is not changed")
     MODE = "check"
 
 
@@ -676,15 +683,16 @@ class STAGE2PMX_PT_panel(bpy.types.Panel):
     bl_category = "Stage→PMX"
 
     def draw(self, context):
+        i18n.set_language("auto")
         layout = self.layout
         s = context.scene.stage2pmx
 
-        layout.prop(s, "out_dir", text="出力フォルダ")
+        layout.prop(s, "out_dir", text="Output folder")
         if not s.out_dir:
             d = _default_out_dir()
             layout.label(
-                text=("空欄のとき: .blend と同じ場所の「%s」" % os.path.basename(d)) if d
-                else ".blend を保存するか、上で出力フォルダを指定してください",
+                text=(T("If empty: '%s' next to the .blend") % os.path.basename(d)) if d
+                else T("Save the .blend or choose an output folder above"),
                 icon="INFO")
 
         col = layout.column()
@@ -703,12 +711,12 @@ class STAGE2PMX_PT_panel(bpy.types.Panel):
         row.prop(s, "show_advanced", icon="TRIA_DOWN" if s.show_advanced else "TRIA_RIGHT", emboss=False)
         if s.show_advanced:
             box = layout.box()
-            box.label(text="迷ったら何も変えずに「PMXに変換」でOKです", icon="INFO")
+            box.label(text="Not sure? Change nothing and press 'Convert to PMX'", icon="INFO")
             box.separator()
-            box.label(text="対象")
+            box.label(text="What to include")
             box.prop(s, "include_hidden")
             box.separator()
-            box.label(text="模様(ベイク)")
+            box.label(text="Patterns (bake)")
             box.prop(s, "bake")
             r = box.row()
             r.enabled = s.bake
@@ -720,22 +728,22 @@ class STAGE2PMX_PT_panel(bpy.types.Panel):
             r.enabled = s.bake
             r.prop(s, "bake_lighting")
             if not s.bake:
-                box.label(text="  ↑ 『模様をベイクする』をオンにすると選べます")
+                box.label(text="  ↑ Turn on 'Bake materials' to choose these")
             box.separator()
-            box.label(text="MMD で動かす・消す")
+            box.label(text="Move and hide in MMD")
             box.prop(s, "part_bones")
             box.prop(s, "part_morphs")
             box.prop(s, "part_group")
             box.separator()
-            box.label(text="重いステージ")
+            box.label(text="Heavy stages")
             box.prop(s, "split")
             r = box.row()
             r.enabled = s.split == "auto"
             r.prop(s, "split_max")
             if s.split != "auto":
-                box.label(text="  ↑ 『自動で分ける』にすると選べます")
+                box.label(text="  ↑ Choose 'Split automatically' to set this")
             box.separator()
-            box.label(text="その他")
+            box.label(text="Other settings")
             box.prop(s, "scale")
             box.prop(s, "flat_linear")
             box.prop(s, "preview")
@@ -743,7 +751,7 @@ class STAGE2PMX_PT_panel(bpy.types.Panel):
 
 
 def _menu_export(self, context):
-    self.layout.operator("stage2pmx.convert", text="Stage→PMX (.pmx)  ※出力先は「Stage→PMX」タブの設定に従います")
+    self.layout.operator("stage2pmx.convert", text="Stage to PMX (.pmx)  (output follows the \"Stage→PMX\" tab settings)")
 
 
 # ---------------------------------------------------------------------------
@@ -766,9 +774,18 @@ def register():
         bpy.utils.register_class(cls)
     bpy.types.Scene.stage2pmx = bpy.props.PointerProperty(type=STAGE2PMX_Settings)
     bpy.types.TOPBAR_MT_file_export.append(_menu_export)
+    # 画面の文章は英語で書き、Blender の表示言語が日本語なら日本語に訳す(辞書は i18n_ja.py)
+    try:
+        bpy.app.translations.register(__name__, i18n.ui_translation_dict())
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def unregister():
+    try:
+        bpy.app.translations.unregister(__name__)
+    except Exception:  # noqa: BLE001
+        pass
     try:
         bpy.types.TOPBAR_MT_file_export.remove(_menu_export)
     except Exception:  # noqa: BLE001

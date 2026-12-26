@@ -272,7 +272,7 @@ def build_model(spec, workdir):
         vc = sum(24 * len(m["boxes"]) for m in p["materials"])
         rep_parts.append({"name": p["name"], "pmx_file": "golden.pmx", "bone_index": 1 + pi, "morph_index": pi, "source_objects": [p["name"]], "vertex_count": vc})
     report = {
-        "version": "0.2.1", "ok": True, "mode": "convert", "blend": "golden.blend", "out_dir": workdir, "pmx_files": ["golden.pmx"], "elapsed_sec": 1.5,
+        "version": "0.2.2", "ok": True, "mode": "convert", "blend": "golden.blend", "out_dir": workdir, "pmx_files": ["golden.pmx"], "elapsed_sec": 1.5,
         "counts": {"vertices": len(positions), "faces": len(faces), "materials": len(mats_out), "textures": len(tex_list), "bones": len(bones), "morphs": len(morphs)},
         "parts": rep_parts, "materials": rep_mats, "excluded": copy.deepcopy(spec["excluded"]), "auto_fixed": ["Truss_Segment_Long_A のカーブをメッシュに変換しました"],
         "warnings": [], "manual": list(spec["manual"]), "readback": {"ok": True, "problems": []}, "previews": {"before": None, "after": None},
@@ -392,7 +392,7 @@ def mutations():
     add("report_missing_material", "report.materials に載っていない PMX 材質", {"R02.materials"}, report=lambda r: r["materials"].pop())
     add("report_baked_no_texture", "baked=true なのにテクスチャ無し", {"R02.materials"}, report=lambda r: r["materials"][1].update(baked=True))
     add("report_readback_ng", "readback.ok = false", {"R01.readback"}, report=lambda r: r["readback"].update(ok=False, problems=["x"]))
-    add("report_version", "version が 0.2.1 でない", {"R01.version"}, report=lambda r: r.update(version="0.1.0"))
+    add("report_version", "version が 0.2.2 でない", {"R01.version"}, report=lambda r: r.update(version="0.1.0"))
     add("report_missing_key", "必須項目が無い", {"R01.schema"}, report=lambda r: r.pop("previews"))
     add("report_bad_reason", "excluded の reason が不正", {"R01.excluded_schema"}, report=lambda r: r["excluded"][0].update(reason="whatever"))
     add("alpha_opaque_but_translucent", "OPAQUE なのに diffuse alpha < 1", {"R05.alpha_consistency"}, report=lambda r: _set_mode(r, "Floor_Tile", "VALUE"))

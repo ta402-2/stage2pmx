@@ -23,26 +23,27 @@ import json
 import os
 import re
 
+from .i18n import T, language
 from .options import VERSION
 
 # 並べる順番もこの順(利用者が気にしやすいものを先に)
 REASON_ORDER = ["hidden", "render_disabled", "camera_invisible", "holdout", "emitter_hidden", "volume_only", "view_layer_excluded", "hair_curves", "unsupported_type", "not_geometry"]
 REASON_LABEL = {
-    "hidden": "目/モニターのアイコンで非表示",
-    "render_disabled": "レンダー無効(カメラのアイコン)",
-    "camera_invisible": "カメラから見えない設定(レイの可視性『カメラ』オフ。影だけ落とす物など)",
-    "holdout": "ホールドアウト(レンダーでは穴になる物。PMXでは表せないので入れていません)",
-    "hair_curves": "ヘアカーブ(Curves。メッシュにできなかったため入っていません。理由は『確認してほしいこと』にあります)",
-    "unsupported_type": "PMXで表せない種類の物(ポイントクラウド・ボリューム・グリースペンシル)",
-    "volume_only": "ボリューム(霧・光線)だけでできた物。PMXでは表せない(透明な箱が残るだけ)ので入れていません",
-    "emitter_hidden": "複製の発生元(エミッタ)の本体。『インスタンサーを表示』オフなので本体は入れず、複製した形だけ入れています",
-    "view_layer_excluded": "コレクションのチェックを外している",
-    "not_geometry": "ライト・カメラなど(形が無いもの)",
+    "hidden": "Hidden with the eye or monitor icon",
+    "render_disabled": "Disabled in renders (camera icon)",
+    "camera_invisible": "Set to be invisible to the camera (ray visibility 'Camera' is off, e.g. shadow-only objects)",
+    "holdout": 'Holdout (renders as a hole; PMX cannot represent this, so it is not included)',
+    "hair_curves": "Hair curves (Curves; not included because they could not be turned into a mesh. See 'Please check' for the reason)",
+    "unsupported_type": 'Object types PMX cannot represent (point cloud, volume, Grease Pencil)',
+    "volume_only": 'Objects made only of volume (fog, light rays). PMX cannot represent them (only a transparent box would remain), so they are not included',
+    "emitter_hidden": "Emitter objects themselves. 'Show Instancer' is off, so the emitter is left out and only the instanced shapes are included",
+    "view_layer_excluded": "Collection is unchecked",
+    "not_geometry": "Lights, cameras, etc. (no geometry)",
 }
 
-ALPHA_LABEL = {"OPAQUE": "不透明", "VALUE": "半透明", "IMAGE_ALPHA": "画像の透明部分"}
+ALPHA_LABEL = {"OPAQUE": "opaque", "VALUE": "semi-transparent", "IMAGE_ALPHA": "image transparency"}
 
-PREVIEW_NOTE = "左が変換前(Blender の見た目)、右が変換後(PMX の見た目)。光の当て方を同じにしてあるので、MMD での実際の見た目とは少し違います"
+PREVIEW_NOTE = 'Left: before conversion (as it looks in Blender). Right: after conversion (the PMX). Both are lit the same way, so they look a little different from how the stage actually looks in MMD'
 
 
 def _bar(title, caption=None):
@@ -53,26 +54,31 @@ def _bar(title, caption=None):
     return out
 
 
-def _bullets(items, empty="(なし)"):
+def _bullets(items, empty=None):
     if not items:
-        return [empty]
+        return [T("(none)") if empty is None else empty]
     out = []
     for s in items:
         lines = str(s).split("\n")
-        out.append("・" + lines[0])
+        out.append(T("- ") + lines[0])
         out.extend("  " + ln.strip() if ln.strip() else "" for ln in lines[1:])
     return out
 
 
 _QUOTED = re.compile(r"『[^』]*』")
+_QUOTED_EN = re.compile(r"(?<![A-Za-z0-9])'[^'\n]*'(?![A-Za-z0-9])")    # 英語の文面では名前を '…' で囲む
 _DIGITS = re.compile(r"\d+(\.\d+)?")
 FOLD_MIN = 5      # 同じ形の行がこの数以上あれば畳む
 FOLD_SHOW = 3     # 畳むとき、先頭からこの数だけは見せる
 
 
+def _quoted():
+    return _QUOTED if language() == "ja" else _QUOTED_EN
+
+
 def _skeleton(msg):
     """『…』の中身と数字を伏せた形。同じ種類のメッセージを同じキーにする。"""
-    return _DIGITS.sub("N", _QUOTED.sub("『*』", str(msg).split("\n")[0]))
+    return _DIGITS.sub("N", _quoted().sub("『*』", str(msg).split("\n")[0]))
 
 
 def fold_repeated(items, show=FOLD_SHOW, min_group=FOLD_MIN):
@@ -93,7 +99,7 @@ def fold_repeated(items, show=FOLD_SHOW, min_group=FOLD_MIN):
             continue
         out.append(m)
         if i in tail:
-            out.append("(↑ 直前の行と同じ種類のものが、ほか %d 件あります。省略しています。名前の全部は、このレポートの末尾の付録にあります)" % tail[i])
+            out.append(T('(%d more lines like the one above are omitted. All the names are in the appendix at the end of this report)') % tail[i])
     return out
 
 
@@ -108,10 +114,10 @@ def fold_repeated_groups(items, min_group=FOLD_MIN):
             continue
         names = []
         for m in ms:
-            q = _QUOTED.search(str(m).split("\n")[0])
+            q = _quoted().search(str(m).split("\n")[0])
             names.append(q.group(0)[1:-1] if q else str(m).split("\n")[0][:60])
-        title = _QUOTED.sub("〇〇", str(ms[0]).split("\n")[0], count=1)
-        out.append((title if len(title) <= 90 else title[:90] + "…", names))
+        title = _quoted().sub(T("'...'"), str(ms[0]).split("\n")[0], count=1)
+        out.append((title if len(title) <= 90 else title[:90] + T("..."), names))
     return out
 
 
@@ -130,11 +136,11 @@ def collect_details(result):
             out.append({"title": title, "names": list(names)})
 
     for title, names in fold_repeated_groups(result.get("warnings", [])):
-        add("確認してほしいこと: " + title, names)
+        add(T("Please check: %s") % title, names)
     for title, names in fold_repeated_groups(result.get("auto_fixed", [])):
-        add("自動で対応したこと: " + title, names)
+        add(T("Fixed automatically: %s") % title, names)
     for reason, names in _long_excluded_groups(result):
-        add("PMXに入らなかったもの [%s]" % REASON_LABEL.get(reason, reason), names)
+        add(T("Not included in the PMX [%s]") % T(REASON_LABEL.get(reason, reason)), names)
     return out
 
 
@@ -142,7 +148,7 @@ def _long_excluded_groups(result):
     """『PMXに入らなかったもの』で、名前が多すぎて本文では省略した理由ごとの、名前の全部。"""
     by = {}
     for e in result["excluded"]:
-        label = e["object"] + ("(複製の元の形。複製した形は入っています)" if e.get("used_as_instance_source") else "")
+        label = e["object"] + (T(" (source shape for instances; the instances are included)") if e.get("used_as_instance_source") else "")
         by.setdefault(e["reason"], []).append(label)
     return [(r, names) for r, names in by.items() if len(names) > EXCLUDED_NAME_LIMIT]
 
@@ -151,13 +157,13 @@ def _kind_label(m):
     """材質の最終的な状態を一言で。"""
     k = m["kind"]
     if k == "SIMPLE_IMAGE":
-        return "画像" if m.get("texture") else "画像が見つからず単色"
+        return T("image") if m.get("texture") else T("image not found, plain color")
     if k == "FLAT":
-        return "単色"
+        return T("plain color")
     if k == "COMPLEX":
-        return "計算で作った模様→画像にベイク" if m.get("baked") else "計算で作った模様→単色"
+        return T("procedural pattern -> baked to image") if m.get("baked") else T("procedural pattern -> plain color")
     if k == "NONE":
-        return "材質なし"
+        return T("no material")
     return k
 
 
@@ -168,142 +174,142 @@ def build_text(result):
     no_output = (not check) and not result["pmx_files"]     # 何も書き出せなかった失敗
     L = []
     if check:
-        L.append("stage2pmx チェック結果 (v%s)  ※読み取りだけの診断です。.blend は変更していません" % VERSION)
+        L.append(T("stage2pmx check result (v%s)  * Read-only check. The .blend has not been changed") % VERSION)
     else:
-        L.append("stage2pmx 変換レポート (v%s)" % VERSION)
+        L.append(T("stage2pmx conversion report (v%s)") % VERSION)
     L.append("")
-    status = "成功" if result["ok"] else "失敗(このレポートの『手作業が必要なこと』を確認してください)"
+    status = T("Success") if result["ok"] else T("Failed (see 'Needs manual work' in this report)")
     if check:
-        status = "チェック完了" if result["ok"] else "対象が見つかりませんでした"
-    L.append("結果: %s" % status)
-    L.append("読む順番: ①手作業が必要なこと → ②確認してほしいこと → ③MMD での使い方。それ以降は、必要なときだけ見てください")
-    L.append("元ファイル: %s" % (result.get("blend") or "(不明)"))
-    L.append("%s: %s" % ("診断レポートの保存先" if check else "出力フォルダ", result["out_dir"]))
+        status = T("Check complete") if result["ok"] else T("Nothing to convert was found")
+    L.append(T("Result: %s") % status)
+    L.append(T("Reading order: 1) Needs manual work -> 2) Please check -> 3) How to use in MMD. Read the rest only when you need it"))
+    L.append(T("Source file: %s") % (result.get("blend") or T("(unknown)")))
+    L.append((T("Check report folder: %s") if check else T("Output folder: %s")) % result["out_dir"])
     if not check:
         for p in result["pmx_files"]:
-            L.append("PMXファイル: %s" % p)
-    L.append("頂点 %d / 面(三角形) %d / 材質 %d / テクスチャ %d / ボーン %d(パーツ分+全ての親1) / モーフ %d%s" % (
+            L.append(T("PMX file: %s") % p)
+    L.append(T("Vertices %d / faces (triangles) %d / materials %d / textures %d / bones %d (parts + 1 root '全ての親') / morphs %d%s") % (  # noqa: i18n
         c["vertices"], c["faces"], c["materials"], c["textures"], c["bones"], c["morphs"],
-        "(変換した場合の見込み)" if check else ""))
+        T(" (estimate if converted)") if check else ""))
     if not check:
-        L.append("所要時間: %.1f秒" % result["elapsed_sec"])
+        L.append(T("Time taken: %.1f s") % result["elapsed_sec"])
     pv = result.get("previews") or {}
     if pv.get("compare") or pv.get("before") or pv.get("after"):
-        L.append("プレビュー画像: %s" % ", ".join(os.path.basename(pv[k]) for k in ("compare", "before", "after") if pv.get(k)))
-        L.append("  (%s)" % PREVIEW_NOTE)
+        L.append(T("Preview images: %s") % ", ".join(os.path.basename(pv[k]) for k in ("compare", "before", "after") if pv.get(k)))
+        L.append("  (%s)" % T(PREVIEW_NOTE))
         view = str(pv.get("view") or "")
         if view.startswith("camera:"):
-            L.append("  (視点: シーンのカメラ『%s』。カメラに写らない場所は、このプレビューでは確認できません)" % view[len("camera:"):])
+            L.append(T("  (View: scene camera '%s'. Places the camera does not see cannot be checked in this preview)") % view[len("camera:"):])
         elif view == "overview":
-            L.append("  (視点: ステージ全体を斜め上から。部屋のように壁・天井で囲まれたステージでは、中が写らないことがあります)")
+            L.append(T("  (View: the whole stage from diagonally above. For stages enclosed by walls and a ceiling, such as rooms, the inside may not be visible)"))
     n_man = len(result["manual"])
     n_warn = len(result["warnings"])
     L.append("")
     if n_man == 0 and n_warn == 0:
-        L.append("手作業が必要なこと・確認してほしいことはありません。そのままMMDで読み込めます。" if not check else
-                 "目立った問題はありません。『PMXに変換』を押してください。")
+        L.append(T("There is nothing that needs manual work or checking. You can load it in MMD as is.") if not check else
+                 T("No notable problems. Press 'Convert to PMX'."))
     else:
-        L.append("手作業が必要なこと: %d件 / 確認してほしいこと: %d件" % (n_man, n_warn))
+        L.append(T("Needs manual work: %d / Please check: %d") % (n_man, n_warn))
         if check and n_man:
-            L.append("→ 先に直してもう一度チェックするか、そのまま『PMXに変換』してもかまいません(その部分は単色になります)")
+            L.append(T("-> You can fix these first and check again, or just press 'Convert to PMX' (the affected materials will be a plain color)"))
 
     # 利用者が動く必要のあるものを先頭に出す（自動で対応したことは件数が多くなりやすいので後ろ）
-    L.append(_bar("手作業が必要なこと", (
-        "(自動では直せなかったことです。このままだと MMD で見た目が元と違います。Blender で .blend を直して、もう一度変換してください。"
-        "Blender を触らない人は、この欄をステージを作った人に渡してください)") if n_man else None))
+    L.append(_bar(T("Needs manual work"), T(
+        "(These could not be fixed automatically. Left as is, the model will look different in MMD. Fix the .blend in Blender and convert again. "
+        "If you do not use Blender, pass this section to the person who made the stage)") if n_man else None))
     L.extend(_bullets(result["manual"]))
 
-    L.append(_bar("確認してほしいこと", (
-        "(自動で対応しましたが、見た目が変わるかもしれないことです。MMD で見て、気になる所だけ直してください)") if n_warn else None))
+    L.append(_bar(T("Please check"), T(
+        "(These were handled automatically, but the appearance may have changed. Look at it in MMD and fix only what bothers you)") if n_warn else None))
     L.extend(_bullets(fold_repeated(result["warnings"])))
 
     if not check and not no_output:
-        L.append(_bar("MMD での使い方"))
+        L.append(_bar(T("How to use in MMD")))
         pmx0 = os.path.basename(result["pmx_files"][0]) if result["pmx_files"] else "(PMX)"
-        L.append("・読み込み: MMD の『ファイル』→『モデル読み込み』で %s を選びます(textures フォルダは PMX と同じ場所に置いたまま)。" % pmx0)
+        L.append(T("- Loading: in MMD, choose 'File' -> 'Load model' and select %s (keep the textures folder next to the PMX).") % pmx0)
         if opts.get("part_bones", True):
-            L.append("・パーツを動かす: 『ボーン操作』で表示枠『パーツ』(50個を超えるときは『パーツ1』『パーツ2』…)を選び、動かしたいパーツのボーンを選んで、移動・回転します。"
-                     "『全ての親』を動かすとステージ全体が動きます。動かしたら『登録』を押してフレームに記録します。")
+            L.append(T("- Moving parts: in 'Bone Manipulation', choose the display frame 'パーツ' ('パーツ1', 'パーツ2', ... when there are more than 50), select the bone of the part you want, then move or rotate it. "  # noqa: i18n
+                       "Moving '全ての親' moves the whole stage. After moving, press 'Register' to record it on the frame."))
         else:
-            L.append("・パーツごとのボーンは作っていません。動かせるのはステージ全体(『全ての親』)だけです。")
+            L.append(T("- No per-part bones were created. Only the whole stage ('全ての親') can be moved."))  # noqa: i18n
         if opts.get("part_morphs", True):
-            L.append("・パーツを隠す: 『表情操作』の『その他』を開き、隠したいパーツの『%s…』のスライダーを 1.0 にすると、そのパーツが消えます"
-                     "(0 に戻すと元通り。『登録』でフレームに記録できます)。名前は短く切ってあるので、元の名前は下の『パーツ一覧』で探してください。" % "消_")
+            L.append(T("- Hiding parts: open 'Other' in 'Facial Manipulation' and set the '%s...' slider of the part to 1.0 to make that part disappear "
+                       "(set it back to 0 to restore it; 'Register' records it on the frame). Names are shortened, so look up the original names in the 'Parts list' below.") % "消_")  # noqa: i18n
         else:
-            L.append("・パーツを消すモーフは作っていません。")
+            L.append(T("- No morphs for hiding parts were created."))
         if opts.get("part_bones", True) or opts.get("part_morphs", True):
-            L.append("・ボーン名・モーフ名は MMD の仕様(VMD モーションの名前欄)で半角15文字(全角7文字)までなので、長い名前は短く切っています。元の名前との対応は下の『パーツ一覧』にあります。")
+            L.append(T("- MMD limits bone and morph names to 15 half-width (7 full-width) characters (the name field of VMD motions), so long names are shortened. The 'Parts list' below shows the original names."))
         if len(result["pmx_files"]) > 1:
-            L.append("・重いステージを %d 個の PMX に分けました。MMD で全部を同じ位置(原点)に読み込むと、元のステージが再現されます。" % len(result["pmx_files"]))
+            L.append(T("- The heavy stage was split into %d PMX files. Load all of them in MMD at the same position (the origin) to reproduce the original stage.") % len(result["pmx_files"]))
 
-    L.append(_bar("変換すると自動で対応すること(読まなくてOK)" if check else "自動で対応したこと(読まなくてOK)",
-                  "(何をしたかの記録です。読まなくて大丈夫です)" if result["auto_fixed"] else None))
+    L.append(_bar(T("Handled automatically when you convert (no need to read)") if check else T("Fixed automatically (no need to read)"),
+                  T("(A record of what was done. You do not need to read it)") if result["auto_fixed"] else None))
     L.extend(_bullets(fold_repeated(result["auto_fixed"])))
 
-    L.append(_bar("PMXに入らなかったもの"))
+    L.append(_bar(T("Not included in the PMX")))
     if result["excluded"]:
         by = {}
         for e in result["excluded"]:
-            label = e["object"] + ("(複製の元の形。複製した形は入っています)" if e.get("used_as_instance_source") else "")
+            label = e["object"] + (T(" (source shape for instances; the instances are included)") if e.get("used_as_instance_source") else "")
             by.setdefault(e["reason"], []).append(label)
         for reason in sorted(by, key=lambda r: REASON_ORDER.index(r) if r in REASON_ORDER else 99):
             names = by[reason]
-            L.append("[%s] %d個" % (REASON_LABEL.get(reason, reason), len(names)))
-            L.append("  " + "、".join(names[:EXCLUDED_NAME_LIMIT]) + (" ほか%d個(全部の名前は、このレポートの末尾の付録にあります)" % (len(names) - EXCLUDED_NAME_LIMIT) if len(names) > EXCLUDED_NAME_LIMIT else ""))
+            L.append(T("[%s] %d item(s)") % (T(REASON_LABEL.get(reason, reason)), len(names)))
+            L.append("  " + T(", ").join(names[:EXCLUDED_NAME_LIMIT]) + (T(" and %d more (all the names are in the appendix at the end of this report)") % (len(names) - EXCLUDED_NAME_LIMIT) if len(names) > EXCLUDED_NAME_LIMIT else ""))
         if not opts.get("include_hidden") and any(r in by for r in ("hidden", "render_disabled", "camera_invisible", "emitter_hidden", "view_layer_excluded")):
-            L.append("※ 隠したものも入れたいときは、『詳細設定』の『隠したものも含める』をオンにしてください。")
+            L.append(T("* To include hidden objects too, turn on 'Include hidden objects' in 'Advanced settings'."))
     else:
-        L.append("(なし)")
+        L.append(T("(none)"))
 
     n_parts = len(result["parts"])
     off = []
     if not opts.get("part_bones", True):
-        off.append("ボーン")
+        off.append(T("bones"))
     if not opts.get("part_morphs", True):
-        off.append("モーフ")
-    L.append(_bar("パーツ一覧(%d)%s" % (n_parts, ("※%sはオフです" % "・".join(off)) if off else "")))
+        off.append(T("morphs"))
+    L.append(_bar(T("Parts list (%d)%s") % (n_parts, (T(" * %s: off") % T(" and ").join(off)) if off else "")))
     for p in result["parts"]:
         extra = []
         if p.get("bone_name"):
-            extra.append("ボーン『%s』" % p["bone_name"])
+            extra.append(T("bone '%s'") % p["bone_name"])
         if p.get("morph_name"):
-            extra.append("非表示モーフ『%s』" % p["morph_name"])
-        L.append("・%s  頂点%d  %s%s" % (p["name"], p["vertex_count"], " / ".join(extra),
+            extra.append(T("hide morph '%s'") % p["morph_name"])
+        L.append(T("- %s  vertices %d  %s%s") % (p["name"], p["vertex_count"], " / ".join(extra),
                                       ("  [%s]" % p["pmx_file"]) if len(result["pmx_files"]) > 1 or check else ""))
         if p["source_objects"] and (len(p["source_objects"]) > 1 or p["source_objects"][0] != p["name"]):
-            L.append("    含まれるオブジェクト: " + "、".join(p["source_objects"][:12]) + (" ほか%d個" % (len(p["source_objects"]) - 12) if len(p["source_objects"]) > 12 else ""))
+            L.append(T("    Objects included: ") + T(", ").join(p["source_objects"][:12]) + (T(" and %d more") % (len(p["source_objects"]) - 12) if len(p["source_objects"]) > 12 else ""))
 
-    L.append(_bar("材質一覧(%d)" % len(result["materials"]),
-                  "※ 材質は『不透明 → 画像の透明部分 → 半透明』の順に並べています(MMD で透明の前後関係が崩れにくくなります)"))
+    L.append(_bar(T("Material list (%d)") % len(result["materials"]),
+                  T("* Materials are ordered 'opaque -> image transparency -> semi-transparent' (this keeps transparency from overlapping wrongly in MMD)")))
     for m in result["materials"]:
-        flags = [_kind_label(m), ALPHA_LABEL.get(m["alpha_mode"], m["alpha_mode"])]
-        L.append("%3d  %s  [%s]  面%d  %s" % (m["pmx_index"], m["pmx_name"], " / ".join(flags), m["face_count"],
-                                              ("画像: " + m["texture"]) if m["texture"] else "画像なし"))
+        flags = [_kind_label(m), T(ALPHA_LABEL.get(m["alpha_mode"], m["alpha_mode"]))]
+        L.append(T("%3d  %s  [%s]  faces %d  %s") % (m["pmx_index"], m["pmx_name"], " / ".join(flags), m["face_count"],
+                                              (T("image: ") + m["texture"]) if m["texture"] else T("no image")))
 
     if result.get("textures"):
-        L.append(_bar("テクスチャの対応表(PMXの textures フォルダ内の名前 ← 元)"))
+        L.append(_bar(T("Texture map (name in the PMX textures folder <- source)")))
         for t in result["textures"]:
-            L.append("・%s ← %s" % (t["file"], t["source"]))
+            L.append(T("- %s <- %s") % (t["file"], t["source"]))
 
     if not check:
-        L.append(_bar("読み戻し検証(書き出したPMXを読み直して確認)"))
+        L.append(_bar(T("Read-back check (the exported PMX was read again to verify it)")))
         rb = result["readback"]
         if no_output:
-            L.append("PMX を書き出せなかったので、検証していません。")
+            L.append(T("The PMX could not be written, so it was not checked."))
         else:
-            L.append("結果: %s" % ("問題なし" if rb["ok"] else "問題あり"))
+            L.append(T("Result: %s") % (T("no problems") if rb["ok"] else T("problems found")))
             L.extend(_bullets(rb["problems"], empty=""))
     # 付録: 本文で「ほか N 件」と省略した名前の全部
     appendix = collect_details(result)
     if appendix:
-        L.append(_bar("付録: 本文で省略した名前の全部",
-                      "(本文で『ほか N 件』と省略した所の、名前の全部です。report.json の details にも同じ内容があります)"))
+        L.append(_bar(T("Appendix: all names omitted above"),
+                      T("(All the names for the places marked as 'more' and omitted in the text. The same content is in 'details' in report.json)")))
         for d in appendix:
-            L.append("■ %s(%d件)" % (d["title"], len(d["names"])))
-            L.append("  " + "、".join(d["names"]))
-    L.append(_bar("用語メモ"))
-    L.append("・パーツ = 一番上の親オブジェクト1つ分の部品 / 材質 = Blender のマテリアル / "
-             "ベイク = 計算で作った模様を画像にする処理 / モーフ = MMD の表情(ここでは『消す』スライダー)")
+            L.append(T("* %s (%d)") % (d["title"], len(d["names"])))
+            L.append("  " + T(", ").join(d["names"]))
+    L.append(_bar(T("Glossary")))
+    L.append(T("- Part = the piece under one top-level parent object / Material = a Blender material / "
+               "Bake = turning a procedurally computed pattern into an image / Morph = an MMD facial expression (here, a slider that hides things)"))
     return "\n".join(x for x in L) + "\n"
 
 
@@ -323,7 +329,7 @@ def save(out_dir, result):
     """変換レポート.txt(診断レポート.txt) と report.json を書く。戻り値 (txt_path, json_path)。"""
     os.makedirs(out_dir, exist_ok=True)
     result["details"] = collect_details(result)        # 省略した名前の全部を report.json にも残す
-    name = "診断レポート.txt" if result["mode"] == "check" else "変換レポート.txt"
+    name = T("check_report.txt") if result["mode"] == "check" else T("conversion_report.txt")
     txt_path = os.path.join(out_dir, name)
     with open(txt_path, "w", encoding="utf-8-sig") as f:
         f.write(build_text(result))

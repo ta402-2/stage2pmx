@@ -437,6 +437,10 @@ def main():
     shutil.copytree(dd, ddc, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     launcher = os.path.join(ddc, "PMX変換.command")
     envx = {}
+    # cli.py を直接動かすときは、本体の child_env と同じ環境(パッケージの親を PYTHONPATH に。--python-use-system-env と組)
+    envx["PYTHONPATH"] = os.path.dirname(os.path.abspath(a.ref_pkg))
+    envx["PYTHONNOUSERSITE"] = "1"
+    envx["PYTHONDONTWRITEBYTECODE"] = "1"
     if a.poison:
         envx["BLENDER_USER_SCRIPTS"] = a.poison
     default_app = "/Applications/Blender.app/Contents/MacOS/Blender"
@@ -507,7 +511,7 @@ def main():
     direct = os.path.join(work, "direct")
     shutil.copy(a.blend, os.path.join(work, "ス テージ.blend"))
     shutil.copytree(a.textures, os.path.join(work, "textures"))
-    rc2, out2 = run([a.blender, "-b", os.path.join(work, "ス テージ.blend"), "--factory-startup", "--python-exit-code", "1", "-P",
+    rc2, out2 = run([a.blender, "-b", os.path.join(work, "ス テージ.blend"), "--factory-startup", "--python-use-system-env", "--python-exit-code", "1", "-P",
                      os.path.join(a.ref_pkg, "cli.py"), "--", "--out", direct, "--no-preview"], env_extra=envx, cwd=work)
     p1 = os.path.join(IN, "ス テージ_PMX", "ス テージ.pmx")
     p2 = os.path.join(direct, "ス テージ.pmx")

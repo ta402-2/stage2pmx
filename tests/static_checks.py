@@ -11,7 +11,9 @@ static_checks.py  --  stage2pmx パッケージのソースを「動かさずに
                   type 文など)が無い。Blender 4.2 は Python 3.11
   S04 古い/消えたAPI  Blender 4.1 以降で消えた API(use_auto_smooth, calc_normals_split など)の使用
   S05 開発者のパス  /Users/… や scratchpad など、開発環境の絶対パスの埋め込み
-  S06 バージョン  blender_manifest.toml / options.VERSION / bl_info が 0.2.1 でそろっている
+  S06 バージョン  blender_manifest.toml / options.VERSION / bl_info が 0.2.2 でそろっている
+  S10 英語が既定  利用者向けの日本語の文字列リテラルが残っていない(docstring と i18n_ja.py、batch.py の _JA は除く。公式 Extensions の規約)
+  S11 翻訳の鍵   T("...") の英語と、画面の name/description/text/bl_label の英語が、i18n_ja.py の辞書にある(日本語 Blender で訳が出る)
   S07 拡張機能    blender_manifest.toml の必須項目と、blender --command extension validate の結果
   S08 ランチャー  旧 tools/ が残っていない(.bat/.command の点検は check_launchers.py)
 """
@@ -32,7 +34,7 @@ if _HERE not in sys.path:
 import s2p_testlib as TL  # noqa: E402
 
 REQUIRED = ["__init__.py", "blender_manifest.toml", "cli.py", "pmx_model.py", "pmx_writer.py", "pmx_reader.py", "collect.py", "materials.py", "parts.py",
-            "build.py", "analyze.py", "report.py", "preview.py", "images.py", "bake.py"]
+            "build.py", "analyze.py", "report.py", "preview.py", "images.py", "bake.py", "i18n.py", "i18n_ja.py"]
 LEFTOVERS = ["mmd_bridge.py", "convert.py"]
 REMOVED_API = [
     (r"\buse_auto_smooth\b", "Mesh.use_auto_smooth は Blender 4.1 で削除(4.2 で AttributeError)"),
@@ -42,6 +44,63 @@ REMOVED_API = [
     (r"\bscene\.node_tree\b", "scene.node_tree は Blender 5.0 で削除(compositing_node_group)"),
     (r"\.use_nodes\b", "Material/World.use_nodes は Blender 6.0 で削除予定。getattr/setattr(x, 'use_nodes', …) か hasattr で守る"),
 ]
+JP_CHARS = re.compile(r"[ぁ-んァ-ン一-龥]")
+
+
+def i18n_scan(pkg):
+    """S07/S09: 日本語の文字列リテラルの残り(docstring・i18n_ja.py・batch.py の _JA は除く)と、辞書に無い英語の鍵。"""
+    import importlib.util
+    JA = {}
+    ja_path = os.path.join(pkg, "i18n_ja.py")
+    if os.path.isfile(ja_path):
+        spec = importlib.util.spec_from_file_location("s2p_i18n_ja_for_check", ja_path)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        JA = dict(getattr(m, "JA", {}))
+    jp_hits, missing = [], []
+    for base in sorted(os.listdir(pkg)):
+        if not base.endswith(".py") or base == "i18n_ja.py":
+            continue
+        f = os.path.join(pkg, base)
+        try:
+            tree = ast.parse(open(f, encoding="utf-8").read(), filename=f)
+        except SyntaxError:
+            continue
+        skip = set()
+        src_lines = open(f, encoding="utf-8").read().splitlines()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                b = node.body
+                if b and isinstance(b[0], ast.Expr) and isinstance(b[0].value, ast.Constant) and isinstance(b[0].value.value, str):
+                    skip.add(id(b[0].value))          # docstring
+            if base == "batch.py" and isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_JA" for t in node.targets):
+                for sub in ast.walk(node.value):
+                    skip.add(id(sub))                 # batch.py 自前の日本語辞書
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and JP_CHARS.search(node.value) and id(node) not in skip:
+                ln = src_lines[node.lineno - 1] if 0 < node.lineno <= len(src_lines) else ""
+                if "noqa: i18n" not in ln:          # PMX に書く固定の名前など、訳してはいけない文字列は行末に  # noqa: i18n  と書く
+                    jp_hits.append(f"{base}:{node.lineno}")
+            if isinstance(node, ast.Call):
+                fn = node.func
+                fname = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
+                if fname == "T" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                    if node.args[0].value not in JA:
+                        missing.append(f"{base}:{node.lineno} T({node.args[0].value[:40]!r})")
+                if base == "__init__.py":
+                    for kw in node.keywords:
+                        v = kw.value
+                        if kw.arg in ("name", "description", "text") and isinstance(v, ast.Constant) and isinstance(v.value, str) \
+                                and v.value.strip() and v.value not in JA:
+                            missing.append(f"{base}:{node.lineno} {kw.arg}={v.value[:40]!r}")
+            if base == "__init__.py" and isinstance(node, ast.Assign):
+                for t in node.targets:
+                    if isinstance(t, ast.Name) and t.id in ("bl_label", "bl_description") and isinstance(node.value, ast.Constant) \
+                            and isinstance(node.value.value, str) and node.value.value not in JA:
+                        missing.append(f"{base}:{node.lineno} {t.id}={node.value.value[:40]!r}")
+    return jp_hits, missing
+
+
 DEV_PATHS = [r"/Users/", r"/private/", r"scratchpad", r"C:\\\\Users", r"S2P_MMD_TOOLS_PATH"]
 
 
@@ -122,7 +181,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pkg")
     ap.add_argument("--grade", default=None)
-    ap.add_argument("--version", default="0.2.1")
+    ap.add_argument("--version", default="0.2.2")
     a = ap.parse_args(rest)
     pkg = os.path.abspath(a.pkg)
     R = TL.Results("static_checks")
@@ -196,6 +255,11 @@ def main():
             R.add("S03.compile_py39", "PASS", "Python 3.9 の構文で全ファイルが通る")
     R.check("S04.removed_api", not removed, "消えた/名前が変わった API を使っていない", "4.2 と 5.x で挙動が割れる API: " + "; ".join(sorted(set(removed))[:5]), level="WARN")
     R.check("S05.no_dev_paths", not devpaths, "開発環境の絶対パスの埋め込みは無い", "開発環境のパスが埋め込まれている: " + "; ".join(sorted(set(devpaths))[:5]))
+    jp_hits, i18n_missing = i18n_scan(pkg)
+    R.check("S10.english_default", not jp_hits, "利用者向けの文章は英語(日本語の文字列リテラルは i18n_ja.py だけ)",
+            f"日本語の文字列リテラルが残っている({len(jp_hits)} 個): " + ", ".join(jp_hits[:12]))
+    R.check("S11.i18n_keys", not i18n_missing, "T() と画面の英語は全部 i18n_ja.py の辞書にある(日本語 Blender で訳が出る)",
+            f"辞書に無い英語({len(i18n_missing)} 個): " + "; ".join(i18n_missing[:8]))
 
     # ランチャー: 旧 tools/ は「ドラッグ＆ドロップ版/」に置き換えた(.bat/.command の点検は check_launchers.py)。パッケージの中に旧版を残さない
     R.check("S08.no_old_tools", not os.path.exists(os.path.join(pkg, "tools")), "パッケージの中に旧ランチャー(tools/)が残っていない(ドラッグ＆ドロップ版/ に移した)",

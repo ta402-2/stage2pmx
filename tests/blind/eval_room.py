@@ -68,6 +68,9 @@ def _load_module(name, path):
 
 sys.dont_write_bytecode = True
 pmx_model = _load_module("pmx_model", os.path.join(PKG, "pmx_model.py"))
+# pmx_reader は i18n(英語既定の文章)を使う。パッケージ外から単体で読むときは、同じフォルダの i18n_ja / i18n を先に同じ名前で読んでおく
+_load_module("i18n_ja", os.path.join(PKG, "i18n_ja.py"))
+_load_module("i18n", os.path.join(PKG, "i18n.py"))
 pmx_reader = _load_module("s2p_pmx_reader", os.path.join(PKG, "pmx_reader.py"))
 # 答え合わせ(MMD Tools の reader)。ソースが無いまま回すときだけ S2P_NO_ORACLE=1(その場合、MMD Tools との突き合わせは未実施として記録する)
 NO_ORACLE = os.environ.get("S2P_NO_ORACLE") == "1"

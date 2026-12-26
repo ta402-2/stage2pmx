@@ -95,11 +95,15 @@ def main():
     base_env = dict(os.environ)
     if a.poison:
         base_env["BLENDER_USER_SCRIPTS"] = a.poison
+    # 本体の child_env と同じ: パッケージの親を PYTHONPATH に(--python-use-system-env と組)、site-packages を読まず、__pycache__ を書かない
+    base_env["PYTHONPATH"] = os.path.dirname(os.path.abspath(a.pkg))
+    base_env["PYTHONNOUSERSITE"] = "1"
+    base_env["PYTHONDONTWRITEBYTECODE"] = "1"
 
     def run_cli(blend, out, *extra, env=None):
         e = dict(base_env)
         e.update(env or {})
-        cmd = [a.blender, "-b", "--factory-startup", blend, "--python-exit-code", "1", "-P", cli, "--", "--out", out] + list(extra)
+        cmd = [a.blender, "-b", "--factory-startup", "--python-use-system-env", blend, "--python-exit-code", "1", "-P", cli, "--", "--out", out] + list(extra)
         r = subprocess.run(cmd, capture_output=True, text=True, env=e, errors="replace")
         return r.returncode, r.stdout + r.stderr
 

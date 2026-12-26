@@ -6,7 +6,8 @@ cli.py
 アドオン画面の「PMXに変換」「チェックだけする」も、一時コピーに対してこれを別プロセスで動かしている。
 
 使い方:
-    blender -b <file.blend> --python-exit-code 1 -P <PKG>/cli.py -- [オプション]
+    blender -b <file.blend> --factory-startup --python-use-system-env --python-exit-code 1 -P <PKG>/cli.py -- [オプション]
+    (環境変数 PYTHONPATH に <PKG> の親フォルダを入れておく。アドオンの画面・PMX変換.bat・PMX変換.command はこれを自動で行う)
 
     --out DIR            出力先（省略すると .blend の隣の「<名前>_PMX」フォルダ）
     --check-only         変換せず診断だけして report.json と 診断レポート.txt を書く
@@ -27,6 +28,7 @@ cli.py
     --flat-srgb          （旧オプション。いまは既定なので何も変わりません）
     --source-blend PATH  元の .blend のパス（一時コピーを処理するときに、画像探索とレポート表示に使う）
     --run-id ID          画面から実行したときの識別子(report.json に入れる。古い結果との取り違え防止)
+    --lang auto|en|ja    レポートやメッセージの言語(既定 auto = Blender の表示言語。別プロセスでは起動側が渡す)
 
 終了コード: 0=成功、1=失敗。
 結果は <出力先>/report.json（形式は report.py の先頭を参照）と 変換レポート.txt / 診断レポート.txt。
@@ -37,7 +39,7 @@ cli.py
 """
 
 import argparse
-import importlib.util
+import importlib
 import os
 import sys
 import traceback
@@ -47,20 +49,21 @@ import bpy
 _THIS = os.path.abspath(__file__)
 _PKG_DIR = os.path.dirname(_THIS)
 
+# 翻訳関数。パッケージを読むまでは英語のまま(_main で i18n.T に差し替える)
+T = lambda s: s  # noqa: E731
 
-def _load_package():
-    """stage2pmx パッケージを（インストールされていなくても）読み込む。"""
-    # この Blender は変換専用の使い捨てプロセス。成果物のフォルダに __pycache__ を作らない(Blender は PYTHONDONTWRITEBYTECODE を読まない)
-    sys.dont_write_bytecode = True
-    if "stage2pmx" in sys.modules and hasattr(sys.modules["stage2pmx"], "__path__"):
-        return sys.modules["stage2pmx"]
-    spec = importlib.util.spec_from_file_location(
-        "stage2pmx", os.path.join(_PKG_DIR, "__init__.py"), submodule_search_locations=[_PKG_DIR]
-    )
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["stage2pmx"] = mod
-    spec.loader.exec_module(mod)
-    return mod
+
+def _import_package():
+    """このファイルが入っているパッケージを、通常の import で読み込む。
+    起動側(アドオンの画面・batch.py)が、パッケージの親フォルダを PYTHONPATH に入れて --python-use-system-env 付きで
+    Blender を起動している前提(util.child_env)。sys.path や sys.modules は書き換えない。"""
+    name = os.path.basename(_PKG_DIR)
+    try:
+        return importlib.import_module(name)
+    except ImportError:
+        print("[stage2pmx][ERROR] Cannot load the package '%s'. Run this script from the add-on panel or from PMX変換.bat / PMX変換.command. "  # noqa: i18n
+              "To run it by hand, add '%s' to the PYTHONPATH environment variable and pass --python-use-system-env to Blender." % (name, os.path.dirname(_PKG_DIR)))
+        raise SystemExit(2)
 
 
 def parse_args(argv=None):
@@ -87,6 +90,7 @@ def parse_args(argv=None):
     p.add_argument("--flat-linear", action="store_true")
     p.add_argument("--source-blend", default=None)
     p.add_argument("--run-id", default=None)
+    p.add_argument("--lang", choices=["auto", "en", "ja"], default="auto")
     return p.parse_args(argv)
 
 
@@ -104,18 +108,26 @@ def main():
     except SystemExit:
         raise
     except Exception as exc:  # noqa: BLE001
-        print("[stage2pmx][ERROR] 予期しないエラーで処理を中断しました: %s" % exc)
+        print("[stage2pmx][ERROR] " + T("Stopped by an unexpected error: %s") % exc)
         traceback.print_exc()
         return 1
 
 
 def _main():
-    pkg = _load_package()
-    from stage2pmx import build, report
-    from stage2pmx.options import Options, VERSION
-    from stage2pmx.util import Notes, check_writable
+    global T
+    pkg = _import_package()
+    name = pkg.__name__
+    build = importlib.import_module(name + ".build")
+    report = importlib.import_module(name + ".report")
+    _options = importlib.import_module(name + ".options")
+    _util = importlib.import_module(name + ".util")
+    Options, VERSION = _options.Options, _options.VERSION
+    Notes, check_writable = _util.Notes, _util.check_writable
+    i18n = importlib.import_module(name + ".i18n")
+    T = i18n.T
 
     args = parse_args()
+    i18n.set_language(args.lang)
     blend = args.source_blend or bpy.data.filepath or ""
     out_dir = os.path.abspath(args.out) if args.out else _default_out(blend)
 
@@ -126,8 +138,8 @@ def _main():
     tex = os.path.join(out_dir, "textures")
     if err is None and mode == "convert":
         if os.path.exists(tex) and not os.path.isdir(tex):
-            err = ("出力フォルダの中の『textures』が、フォルダではなくファイルになっています: %s\n"
-                   "そのファイルの名前を変えるか、別の出力フォルダを指定してください。" % tex)
+            err = T("'textures' in the output folder is a file, not a folder: %s\n"
+                    "Rename that file or choose a different output folder.") % tex
         elif os.path.isdir(tex):
             err = check_writable(tex)
     if err is not None:
@@ -153,7 +165,8 @@ def _main():
     ).normalized()
 
     notes = Notes(plan_mode=(mode == "check"))
-    notes.log("stage2pmx v%s %s開始: %s" % (VERSION, "チェック" if mode == "check" else "変換", blend or "(無題)"))
+    start_msg = T("stage2pmx v%s check started: %s") if mode == "check" else T("stage2pmx v%s conversion started: %s")
+    notes.log(start_msg % (VERSION, blend or T("(untitled)")))
 
     # 前回の結果(どの PMX を前回の変換が書いたか)を読んでから、古いレポートを消す。
     # 古いレポートが残っていて成功と誤認されないよう、消す(画面側は run_id でも見分ける)
@@ -169,7 +182,7 @@ def _main():
     # 前回のプレビュー画像は今回の結果と食い違うので、先に消す(今回作れなかったときに古い画像が残らないように)
     if mode == "convert":
         try:
-            from stage2pmx import preview
+            preview = importlib.import_module(name + ".preview")
             preview.remove_previews(out_dir)
         except Exception:  # noqa: BLE001
             pass
@@ -185,7 +198,7 @@ def _main():
             "parts": [], "materials": [], "excluded": [], "textures": [],
             "auto_fixed": list(notes.auto_fixed), "warnings": list(notes.warnings),
             "manual": list(notes.manual) + [
-                "変換中に予期しないエラーが起きました: %s: %s\n  出力フォルダの『変換ログ.txt』(画面から実行したとき)とこのレポートを、作者に渡してください。" % (type(exc).__name__, exc)
+                T("An unexpected error occurred during conversion: %s: %s\n  Please send the author 'conversion_log.txt' in the output folder (when run from the panel) and this report.") % (type(exc).__name__, exc)
             ],
             "readback": {"ok": False, "problems": []}, "previews": {"before": None, "after": None},
             "options": opts.to_dict(), "info": {}, "files": [],
@@ -197,9 +210,9 @@ def _main():
 
     # プレビュー(別プロセスで描く。失敗しても変換は成功のまま、レポートに一言出すだけ)
     if mode == "convert" and opts.preview and result.get("ok"):
-        notes.progress(96, "プレビュー画像を作っています")
+        notes.progress(96, T("Creating preview images"))
         try:
-            from stage2pmx import preview
+            preview = importlib.import_module(name + ".preview")
             pv = preview.make_previews(bpy.context, out_dir, result, opts, log=notes.log)
             if isinstance(pv, dict):
                 result["previews"] = {k: pv.get(k) for k in ("before", "after", "compare", "engine", "view") if pv.get(k) is not None}
@@ -207,21 +220,21 @@ def _main():
                 result["previews"].setdefault("after", None)
         except Exception as exc:  # noqa: BLE001
             traceback.print_exc()
-            notes.warn("プレビュー画像を作れませんでした(変換結果には影響ありません): %s" % exc)
+            notes.warn(T("Could not create the preview images (the conversion result is not affected): %s") % exc)
             result["warnings"] = list(notes.warnings)
 
     try:
         txt_path, json_path = report.save(out_dir, result)
     except OSError as exc:
-        print("[stage2pmx][ERROR] レポートを書き込めませんでした: %s" % exc)
+        print("[stage2pmx][ERROR] " + T("Could not write the report: %s") % exc)
         return 1
-    notes.progress(100, "完了")
-    notes.log("レポート: %s" % txt_path)
+    notes.progress(100, T("Done"))
+    notes.log(T("Report: %s") % txt_path)
     if mode == "convert":
         for p in result.get("pmx_files", []):
             notes.log("PMX: %s" % p)
     c = result["counts"]
-    notes.log("RESULT ok=%s 頂点=%d 面=%d 材質=%d テクスチャ=%d ボーン=%d モーフ=%d 手作業=%d件 確認=%d件 %.1f秒" % (
+    notes.log(T("RESULT ok=%s vertices=%d faces=%d materials=%d textures=%d bones=%d morphs=%d manual=%d check=%d %.1f s") % (
         result["ok"], c["vertices"], c["faces"], c["materials"], c["textures"], c["bones"], c["morphs"],
         len(result["manual"]), len(result["warnings"]), result["elapsed_sec"]))
     if mode == "check":

@@ -19,6 +19,7 @@ import bpy
 import numpy as np
 
 from . import materials as M
+from .i18n import T
 
 TARGET_NODE = "s2p_bake_target"
 BAKE_UV_NAME = "S2P_bake"
@@ -29,12 +30,21 @@ BAKE_SAMPLES_EMIT = 4
 BAKE_SAMPLES_LIGHTING = 64
 # 時間が掛かり過ぎるシーン（ベイク対象が数千など）で、残りを単色にして先へ進む上限(秒)。環境変数 S2P_BAKE_BUDGET_SEC で変えられる。
 BAKE_BUDGET_SEC = 600.0
-BUDGET_MESSAGE = "ベイクに使う時間の上限を超えたため、実行しませんでした"
+_BUDGET_MESSAGE_EN = 'Skipped because the time limit for baking was exceeded'
 # ベイク先の画像の初期色。ベイクが動けば全部上書きされるので、この色のまま残っていたら「何も書き込まれなかった」と分かる
 # (8bit の画像で正確に表せる値。灰色などの実在しうる色にしないことで、本物のベイク結果と取り違えない)
 SENTINEL_RGB = (128.0 / 255.0, 64.0 / 255.0, 192.0 / 255.0)
-NOT_WRITTEN_MESSAGE = ("ベイクを実行しましたが、画像に何も書き込まれませんでした"
-                       "(材質を編集できない・ベイク先のノードが選べないなどが考えられます)")
+_NOT_WRITTEN_MESSAGE_EN = ('Baking ran, but nothing was written to the image '
+                           '(for example, the material cannot be edited or the bake target node cannot be selected)')
+
+
+def __getattr__(name):
+    # BUDGET_MESSAGE / NOT_WRITTEN_MESSAGE は、言語が決まった後の、参照した時点の言語で返す(読み込み時に訳を固定しない)
+    if name == "BUDGET_MESSAGE":
+        return T(_BUDGET_MESSAGE_EN)
+    if name == "NOT_WRITTEN_MESSAGE":
+        return T(_NOT_WRITTEN_MESSAGE_EN)
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))
 
 
 @contextlib.contextmanager
@@ -160,7 +170,7 @@ def _choose_uv(context, ob, me, geom, targets):
                     break
         layer = me.uv_layers.new(name=BAKE_UV_NAME, do_init=False)
         if layer is None:
-            raise RuntimeError("ベイク用の UV を作れませんでした")
+            raise RuntimeError(T('Could not create the UV map for baking'))
     me.uv_layers.active = layer
     bpy.ops.object.mode_set(mode="EDIT")
     try:
@@ -175,7 +185,7 @@ def _choose_uv(context, ob, me, geom, targets):
         bpy.ops.object.mode_set(mode="OBJECT")
     arr = _read_uv(me, me.uv_layers[BAKE_UV_NAME])
     if len(arr) != len(geom.loop_vert):
-        raise RuntimeError("ベイク用メッシュのコーナー数が元と合いません")
+        raise RuntimeError(T('The corner count of the bake mesh does not match the original'))
     geom.uv[BAKE_UV_NAME] = arr
     return BAKE_UV_NAME, True
 
@@ -408,7 +418,7 @@ def bake_geometry(context, geom, targets, opts, exporter, notes):
     me = getattr(geom, "bake_mesh", None)
     if me is None:
         for r in results.values():
-            r.message = "ベイク用のメッシュを用意できませんでした"
+            r.message = T('Could not prepare the mesh for baking')
         return results
 
     # 材質ごとにまとめる（同じ材質が複数スロットにあっても1枚）
@@ -651,14 +661,14 @@ def bake_geometry(context, geom, targets, opts, exporter, notes):
             del buf_c, rgb, is_sentinel
             if blank or untouched:
                 for s_ in t.slots:
-                    results[s_].message = ("ベイクした画像が真っ黒でした(ベイクが正しく動かなかった可能性があります)" if blank else NOT_WRITTEN_MESSAGE)
+                    results[s_].message = (T('The baked image was solid black (baking may not have worked correctly)') if blank else T(_NOT_WRITTEN_MESSAGE_EN))
                 continue
             rel, abs_path = exporter.reserve("%s_%s_baked" % (geom.name, t.src_name), ".png")
             exporter._ensure_dir()
             t.img_c.filepath_raw = abs_path
             t.img_c.file_format = "PNG"
             t.img_c.save()
-            exporter.records.append({"file": rel, "source": "(ベイク) 材質『%s』" % t.src_name, "kind": "baked"})
+            exporter.records.append({"file": rel, "source": T("(baked) material '%s'") % t.src_name, "kind": "baked"})
             for s in t.slots:
                 r = results[s]
                 r.ok = True

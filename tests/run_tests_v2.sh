@@ -55,6 +55,10 @@ BLENDER="${S2P_BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}"
 SCRIPT_DIR="${0:A:h}"
 ROOT="${SCRIPT_DIR:h}"
 PKG="${S2P_PKG:-$ROOT/stage2pmx}"      # テスト対象のパッケージ。mutate_package.py が壊したコピーを指すために差し替えられる
+# cli.py を直接動かすときの環境(本体の child_env と同じ): パッケージの親を PYTHONPATH に入れ、--python-use-system-env を付ける
+CHILD_ENV=(PYTHONPATH="${PKG:h}" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1)
+# テストの判定は日本語の文面を前提にしている。本体は英語が既定なので、S2P_LANG=ja で日本語モードにして回す(英語モードは conv lang_en で別に確かめる)
+export S2P_LANG=ja
 V01_PKG="$SCRIPT_DIR/oracle_v01/stage2pmx"
 POISON="$SCRIPT_DIR/poison"
 # 作業場所。S2P_SCRATCH で変えられる。未指定のときは、一時フォルダの下の s2p_scratch/(再起動で消えてよい場所)
@@ -149,7 +153,7 @@ conv() {
     local name="$1" blend="$2" out="$3"
     shift 3
     rm -rf "$out"
-    step "conv_$name" "-" /usr/bin/time -l -o "$LOGS/conv_$name.time" env BLENDER_USER_SCRIPTS="$POISON" "$BLENDER" -b --factory-startup "$blend" --python-exit-code 1 -P "$PKG/cli.py" -- --out "$out" "$@"
+    step "conv_$name" "-" /usr/bin/time -l -o "$LOGS/conv_$name.time" env "${CHILD_ENV[@]}" BLENDER_USER_SCRIPTS="$POISON" "$BLENDER" -b --factory-startup --python-use-system-env "$blend" --python-exit-code 1 -P "$PKG/cli.py" -- --out "$out" "$@"
 }
 
 # chk <名前> <scene> <出力先> <.blend> [追加引数...] : check_pmx_v2.py
@@ -244,6 +248,9 @@ chk opt_scale10 test_stage "$V02/opt_scale10" "$TS" --options '{"scale": 10}'
 conv opt_collection "$TS" "$V02/opt_collection" --no-preview --part-group collection
 chk opt_collection test_stage "$V02/opt_collection" "$TS" --options '{"part_group": "collection"}'
 conv opt_bake256 "$TS" "$V02/opt_bake256" --no-preview --bake-size 256
+# 英語モード(公式 Extensions の既定)。ファイル名とレポートが英語になること
+conv lang_en "$TS" "$V02/lang_en" --lang en
+step chk_lang_en "grade:$GRADE/chk_lang_en.json" blender_clean -P "$SCRIPT_DIR/check_lang_en.py" -- --out-dir "$V02/lang_en" --grade "$GRADE/chk_lang_en.json"
 chk opt_bake256 test_stage "$V02/opt_bake256" "$TS" --options '{"bake_size": 256}'
 # 大きいオブジェクトほどベイク画像を自動で大きくする(--bake-detail)。専用の小さなシーン(床 40m・壁 20m・箱 1m)
 step scene_bake_detail "-" blender_clean -P "$SCRIPT_DIR/make_bake_detail_stage.py" -- "$SCENES/bake_detail"
@@ -279,7 +286,7 @@ fi
 conv rerun_1 "$TS" "$V02/rerun" --no-preview
 if [[ -f "$V02/rerun/report.json" ]]; then
     rm -rf "$V02/rerun_first"; cp -R "$V02/rerun" "$V02/rerun_first"
-    step conv_rerun_2 "-" env BLENDER_USER_SCRIPTS="$POISON" "$BLENDER" -b --factory-startup "$TS" --python-exit-code 1 -P "$PKG/cli.py" -- --out "$V02/rerun" --no-preview
+    step conv_rerun_2 "-" env "${CHILD_ENV[@]}" BLENDER_USER_SCRIPTS="$POISON" "$BLENDER" -b --factory-startup --python-use-system-env "$TS" --python-exit-code 1 -P "$PKG/cli.py" -- --out "$V02/rerun" --no-preview
     conv rerun_fresh "$TS" "$V02/rerun_fresh" --no-preview
     step check_rerun "grade:$GRADE/rerun.json" python3 "$SCRIPT_DIR/check_rerun.py" --first "$V02/rerun_first" --second "$V02/rerun" --fresh "$V02/rerun_fresh" --grade "$GRADE/rerun.json"
 else
@@ -289,7 +296,7 @@ fi
 # 既定の出力先(--out 無し → .blend と同じ場所の「<名前>_PMX」)
 rm -rf "$WORK/default_out"; mkdir -p "$WORK/default_out/in"
 cp "$TS" "$WORK/default_out/in/ds.blend"; cp -R "$SCENES/test_stage/textures" "$WORK/default_out/in/textures"
-step conv_default_outdir "-" env BLENDER_USER_SCRIPTS="$POISON" "$BLENDER" -b --factory-startup "$WORK/default_out/in/ds.blend" --python-exit-code 1 -P "$PKG/cli.py" -- --no-preview
+step conv_default_outdir "-" env "${CHILD_ENV[@]}" BLENDER_USER_SCRIPTS="$POISON" "$BLENDER" -b --factory-startup --python-use-system-env "$WORK/default_out/in/ds.blend" --python-exit-code 1 -P "$PKG/cli.py" -- --no-preview
 if [[ -f "$WORK/default_out/in/ds_PMX/ds.pmx" && -f "$WORK/default_out/in/ds_PMX/report.json" && -f "$WORK/default_out/in/ds_PMX/変換レポート.txt" ]]; then
     printf "%-34s ... OK   (既定の出力先 ds_PMX/ds.pmx あり)\n" "[default_outdir_layout]"
     printf "%s\t%s\t%s\t%s\n" "default_outdir_layout" "0" "0" "-" >> "$STEPS_TSV"
@@ -375,7 +382,7 @@ step test_report_text "-" blender_clean -P "$SCRIPT_DIR/test_report_text.py" -- 
 edge_cli() {
     local n="$1"
     rm -rf "$V02/$n"
-    BLENDER_USER_SCRIPTS="$POISON" "$BLENDER" -b --factory-startup "$SCENES/edge/$n.blend" --python-exit-code 1 -P "$PKG/cli.py" -- --out "$V02/$n" --no-preview
+    env "${CHILD_ENV[@]}" BLENDER_USER_SCRIPTS="$POISON" "$BLENDER" -b --factory-startup --python-use-system-env "$SCENES/edge/$n.blend" --python-exit-code 1 -P "$PKG/cli.py" -- --out "$V02/$n" --no-preview
     echo $? > "$LOGS/edge_$n.rc"
     return 0
 }
